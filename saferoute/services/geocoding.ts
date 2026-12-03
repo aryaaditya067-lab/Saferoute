@@ -141,6 +141,24 @@ async function photonRequest(url: URL, signal?: AbortSignal): Promise<unknown> {
   }
 }
 
+/**
+ * Backend first, then Photon straight from the browser. Some hosts (e.g. Render's free plan) can't
+ * reach photon.komoot.io, while visitors' browsers can, so search keeps working either way.
+ * A cancelled request (the user typed on) is passed on, not retried.
+ */
+async function viaBackendOrPhoton<T>(backend: () => Promise<T>, direct: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  try {
+    return await backend();
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    try {
+      return await direct();
+    } catch {
+      throw error;
+    }
+  }
+}
+
 // ---- Public API -----------------------------------------------------------
 
 export interface SearchOptions {
@@ -165,14 +183,7 @@ export async function searchPlaces(query: string, options: SearchOptions = {}): 
   const cached = searchCache.get(cacheKey);
   if (cached) return cached;
 
-  let results: Location[];
-  if (isBackendConfigured()) {
-    results = await apiGet<Location[]>(
-      API_ENDPOINTS.geocodeSearch,
-      { q, limit, lat: near?.lat, lng: near?.lng },
-      { signal: options.signal, timeoutMs: 10_000 },
-    );
-  } else {
+  const direct = async () => {
     const url = new URL(`${config.geocoderUrl}/api/`);
     url.searchParams.set("q", q);
     url.searchParams.set("limit", String(limit));
@@ -181,8 +192,20 @@ export async function searchPlaces(query: string, options: SearchOptions = {}): 
       url.searchParams.set("lat", near.lat.toFixed(4));
       url.searchParams.set("lon", near.lng.toFixed(4));
     }
-    results = parsePhoton(await photonRequest(url, options.signal));
-  }
+    return parsePhoton(await photonRequest(url, options.signal));
+  };
+  const results: Location[] = isBackendConfigured()
+    ? await viaBackendOrPhoton(
+        () =>
+          apiGet<Location[]>(
+            API_ENDPOINTS.geocodeSearch,
+            { q, limit, lat: near?.lat, lng: near?.lng },
+            { signal: options.signal, timeoutMs: 10_000 },
+          ),
+        direct,
+        options.signal,
+      )
+    : await direct();
 
   searchCache.set(cacheKey, results);
   return results;
@@ -203,22 +226,28 @@ export async function reverseGeocode(
   const cached = reverseCache.get(cacheKey);
   if (cached !== undefined) return cached;
 
-  let result: Location | null;
-  if (isBackendConfigured()) {
-    const response = await apiGet<{ place: Location | null }>(
-      API_ENDPOINTS.geocodeReverse,
-      { lat: point.lat, lng: point.lng },
-      { signal: options.signal, timeoutMs: 10_000 },
-    );
-    result = response?.place ?? null;
-  } else {
+  const direct = async () => {
     const url = new URL(`${config.geocoderUrl}/reverse`);
     url.searchParams.set("lat", point.lat.toFixed(6));
     url.searchParams.set("lon", point.lng.toFixed(6));
     url.searchParams.set("lang", "en");
     url.searchParams.set("limit", "1");
-    result = parsePhoton(await photonRequest(url, options.signal))[0] ?? null;
-  }
+    return parsePhoton(await photonRequest(url, options.signal))[0] ?? null;
+  };
+  const result: Location | null = isBackendConfigured()
+    ? await viaBackendOrPhoton(
+        async () => {
+          const response = await apiGet<{ place: Location | null }>(
+            API_ENDPOINTS.geocodeReverse,
+            { lat: point.lat, lng: point.lng },
+            { signal: options.signal, timeoutMs: 10_000 },
+          );
+          return response?.place ?? null;
+        },
+        direct,
+        options.signal,
+      )
+    : await direct();
 
   reverseCache.set(cacheKey, result);
   return result;
