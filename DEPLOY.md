@@ -29,7 +29,7 @@ The backend creates its collections and indexes on first start.
 2. It asks for:
    - `MONGODB_URI`: the Atlas connection string from step 1.
    - `SAFEROUTE_ALLOWED_ORIGINS`: the website address from step 3, e.g. `https://saferoute.vercel.app`. Enter a placeholder for now and change it after step 3. Several addresses are separated by commas.
-   - `MIMO_API_KEY`: optional. Leave it empty to use the free keyword rules.
+   - `MIMO_API_KEY`: your MiMo key, so MiMo AI reads the crime news (`SAFEROUTE_USE_MIMO` is `true` in `render.yaml`). Without a key the free keyword rules are used.
 3. Render generates `SAFEROUTE_ADMIN_TOKEN` itself. Find it under the service's **Environment** tab; you need it in step 4.
 4. The first build takes 5–10 minutes. Then `https://<service>.onrender.com/api/v1/status` should show `"database":"MongoDB"`.
 

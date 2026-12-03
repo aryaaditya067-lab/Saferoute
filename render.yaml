@@ -17,5 +17,6 @@ services:
         generateValue: true
       - key: MIMO_API_KEY
         sync: false
+      # MiMo AI reads the crime news (needs MIMO_API_KEY; uses MiMo credits every 3 hours).
       - key: SAFEROUTE_USE_MIMO
-        value: "false"
+        value: "true"
