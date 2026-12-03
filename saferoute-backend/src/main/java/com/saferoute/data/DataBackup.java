@@ -137,22 +137,39 @@ public class DataBackup {
         return new RestoreResult(incidents, processed, runs, reports, settings);
     }
 
-    /** Documents whose _id is a natural key (URL, setting name): added when missing, kept otherwise. */
+    /**
+     * Documents whose _id is a natural key (URL, setting name): added when missing, kept otherwise.
+     * Works in batches (one lookup and one insert per batch), since a hosted database is a network
+     * round trip away and there can be thousands of read-article URLs.
+     */
     private <R> Count restoreKeyed(MongoCollection<Document> target, List<R> rows, Function<R, Document> toDocument) {
         int added = 0, there = 0, invalid = 0;
-        for (R row : rows) {
-            Document doc = convert(row, toDocument);
-            if (doc == null) {
-                invalid++;
-            } else if (target.find(eq("_id", doc.get("_id"))).projection(include("_id")).first() != null) {
-                there++;
-            } else {
-                target.insertOne(doc);
-                added++;
+        java.util.Map<Object, Document> batch = new java.util.LinkedHashMap<>();
+        for (int i = 0; i <= rows.size(); i++) {
+            if (i < rows.size()) {
+                Document doc = convert(rows.get(i), toDocument);
+                if (doc == null) {
+                    invalid++;
+                } else if (batch.putIfAbsent(doc.get("_id"), doc) != null) {
+                    there++; // the same key twice in one backup
+                }
+            }
+            if (batch.size() == RESTORE_BATCH || (i == rows.size() && !batch.isEmpty())) {
+                java.util.Set<Object> existing = new java.util.HashSet<>();
+                for (Document d : target.find(in("_id", batch.keySet())).projection(include("_id"))) {
+                    existing.add(d.get("_id"));
+                }
+                List<Document> missing = batch.values().stream().filter(d -> !existing.contains(d.get("_id"))).toList();
+                if (!missing.isEmpty()) target.insertMany(missing);
+                added += missing.size();
+                there += existing.size();
+                batch.clear();
             }
         }
         return new Count(added, there, invalid);
     }
+
+    private static final int RESTORE_BATCH = 500;
 
     /** Documents with numeric ids: skipped when {@code sameAs} finds them, renumbered when their id is taken. */
     private <R> Count restoreNumbered(String name, List<R> rows, Function<R, Document> toDocument,
