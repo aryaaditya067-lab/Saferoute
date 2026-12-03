@@ -1,0 +1,21 @@
+# Render Blueprint for the SafeRoute backend (see DEPLOY.md).
+# Render: New > Blueprint > pick this repository. It asks for the values marked sync: false.
+services:
+  - type: web
+    name: saferoute-backend
+    runtime: docker
+    rootDir: saferoute-backend
+    plan: free
+    region: singapore
+    healthCheckPath: /api/v1/status
+    envVars:
+      - key: MONGODB_URI
+        sync: false
+      - key: SAFEROUTE_ALLOWED_ORIGINS
+        sync: false
+      - key: SAFEROUTE_ADMIN_TOKEN
+        generateValue: true
+      - key: MIMO_API_KEY
+        sync: false
+      - key: SAFEROUTE_USE_MIMO
+        value: "false"

@@ -1,20 +1,26 @@
 server:
   port: ${PORT:8080}
 
+logging:
+  level:
+    # The built-in local database keeps no secondary indexes (it scans, which is quick at this size)
+    # and would say so for every index at each start. MongoDB Atlas uses them.
+    de.bwaldvogel.mongo.backend.AbstractMongoDatabase: ERROR
+
 spring:
   application:
     name: saferoute-backend
-  datasource:
-    # Default: H2 file database inside ./data (nothing to install).
-    # PostgreSQL: SAFEROUTE_DB_URL=jdbc:postgresql://localhost:5432/saferoute plus user/password.
-    url: ${SAFEROUTE_DB_URL:jdbc:h2:file:./data/saferoute;DB_CLOSE_ON_EXIT=FALSE}
-    username: ${SAFEROUTE_DB_USER:sa}
-    password: ${SAFEROUTE_DB_PASSWORD:}
-  sql:
-    init:
-      mode: always
 
 saferoute:
+  # Database: MongoDB. MONGODB_URI is a connection string, e.g. from a free MongoDB Atlas cluster:
+  #   mongodb+srv://<user>:<password>@<cluster>.mongodb.net/saferoute
+  # Without it, a MongoDB-compatible server runs inside the backend and keeps everything in
+  # local-file (nothing to install). Move data between the two with /api/v1/admin/backup and /restore.
+  mongo:
+    uri: ${MONGODB_URI:}
+    database: ${MONGODB_DATABASE:saferoute}
+    local-file: ${SAFEROUTE_LOCAL_DB_FILE:./data/saferoute-db.mv}
+
   cors:
     allowed-origins: ${SAFEROUTE_ALLOWED_ORIGINS:http://localhost:3000}
 

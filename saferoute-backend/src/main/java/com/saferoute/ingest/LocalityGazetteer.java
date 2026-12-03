@@ -75,6 +75,20 @@ public class LocalityGazetteer {
                 log.warn("Ignoring unreadable locality file {}: {}", cacheFile, e.getMessage());
             }
         }
+        if (cacheFile != null) {
+            // A fresh deployment has no saved file: use the copy shipped with the app before asking Overpass.
+            try {
+                String seed = com.saferoute.common.Seeds.read("localities.json.gz");
+                List<Place> shipped = seed == null ? List.of() : parse(seed, properties.city().aliases(), properties.safety());
+                if (!shipped.isEmpty()) {
+                    log.info("Locality names loaded from the copy shipped with the app: {} places", shipped.size());
+                    places = shipped;
+                    return places;
+                }
+            } catch (RuntimeException e) {
+                log.warn("Ignoring the locality names shipped with the app: {}", e.getMessage());
+            }
+        }
         SafeRouteProperties.BBoxConfig b = properties.city().bbox();
         String box = String.format(Locale.ROOT, "%.4f,%.4f,%.4f,%.4f", b.south(), b.west(), b.north(), b.east());
         String query = "[out:json][timeout:90];nwr[\"place\"~\"^(suburb|neighbourhood|quarter|locality|village)$\"](" + box + ");out center tags;";

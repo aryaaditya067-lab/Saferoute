@@ -21,7 +21,8 @@ public final class TestProps {
                 new SafeRouteProperties.Backfill(12, 15, true),
                 new SafeRouteProperties.NightLights("./build/no-such-nightlights.csv"),
                 new SafeRouteProperties.Transit("Asia/Kolkata", "", "", 1200),
-                new SafeRouteProperties.Admin("secret"));
+                new SafeRouteProperties.Admin("secret"),
+                new SafeRouteProperties.Mongo("", "saferoute-test", "./build/test-db.mv"));
     }
 
     public static SafeRouteProperties.Safety safety() {

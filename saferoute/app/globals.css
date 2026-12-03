@@ -372,6 +372,23 @@ body {
   cursor: pointer;
 }
 
+/* Police station / hospital near a walking route. */
+.sr-help {
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background: #fffdf8;
+  border: 2px solid #2563eb;
+  box-shadow: 0 2px 6px rgb(36 35 33 / 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.sr-help.is-hospital { border-color: #dc2626; }
+
 @media (prefers-reduced-motion: reduce) {
   .sr-route-flow, .sr-route-alt { animation: none; }
 }

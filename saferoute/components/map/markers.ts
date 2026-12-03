@@ -35,6 +35,23 @@ export const metroIcon = L.divIcon({
   popupAnchor: [0, -12],
 });
 
+/** Police station / hospital near a walking route. */
+export const policeIcon = L.divIcon({
+  className: "sr-marker",
+  html: '<div class="sr-help is-police" aria-hidden="true">🚓</div>',
+  iconSize: [28, 28],
+  iconAnchor: [14, 14],
+  popupAnchor: [0, -13],
+});
+
+export const hospitalIcon = L.divIcon({
+  className: "sr-marker",
+  html: '<div class="sr-help is-hospital" aria-hidden="true">🏥</div>',
+  iconSize: [28, 28],
+  iconAnchor: [14, 14],
+  popupAnchor: [0, -13],
+});
+
 /** Glowing dot that leads the route while it draws itself. */
 export const routeHeadIcon = L.divIcon({
   className: "sr-marker",

@@ -20,7 +20,12 @@ public final class RouteDtos {
             double durationSeconds,
             String summary,
             List<String> labels,
-            RouteSafety safety) {}
+            RouteSafety safety,
+            /** Walking only: police stations and hospitals near this route, nearest first. Null otherwise. */
+            List<HelpPoint> helpPoints) {}
+
+    /** A police station or hospital near a walking route; {@code kind} is "police" or "hospital". */
+    public record HelpPoint(String kind, String name, double lat, double lng, double distanceMeters) {}
 
     public record SafetyMethod(
             boolean crimeDataAvailable,

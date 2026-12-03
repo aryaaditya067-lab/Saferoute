@@ -11,6 +11,7 @@ import type {
   CommunitySpot,
   Coordinates,
   GeoPosition,
+  HelpPoint,
   Incident,
   Location,
   MapBounds,
@@ -20,7 +21,7 @@ import type {
   TransitStation,
 } from "@/types";
 import { CrimeLayer } from "./crimeLayer";
-import { communityIcon, destinationIcon, LOCATE_SVG, metroIcon, pickupIcon, routeHeadIcon, userIcon } from "./markers";
+import { communityIcon, destinationIcon, hospitalIcon, LOCATE_SVG, metroIcon, pickupIcon, policeIcon, routeHeadIcon, userIcon } from "./markers";
 
 export type MapFocus =
   | { id: number; type: "point"; point: Coordinates; zoom?: number }
@@ -45,10 +46,14 @@ export interface MapViewProps {
   communityConfirmThreshold: number;
   /** Metro stations to show (walking trips). */
   stations?: TransitStation[];
+  /** Police stations and hospitals near the selected walking route. */
+  helpPoints?: HelpPoint[];
   /** Swap to NASA VIIRS night-lights satellite imagery. */
   nightMode?: boolean;
   /** Present when community reporting is available. */
   onReportAt?: (point: Coordinates) => void;
+  /** Adds the viewer's own report to an existing community spot ("Seen this too"). */
+  onConfirmSpot?: (spot: CommunitySpot) => Promise<void>;
   onSelectRoute: (id: string) => void;
   onPick: (target: PickTarget, point: Coordinates) => void;
   onDropPin: (kind: PinKind, point: Coordinates) => void;
@@ -90,6 +95,24 @@ function metroPopup(st: TransitStation): HTMLElement {
   return root;
 }
 
+/** Popup for a police station or hospital near the walk (names come from OpenStreetMap). */
+function helpPopup(h: HelpPoint): HTMLElement {
+  const root = document.createElement("div");
+  root.className = "sr-incident-popup";
+  const kind = document.createElement("div");
+  kind.className = "sr-incident-kind";
+  kind.style.color = h.kind === "police" ? "#1d4ed8" : "#b42318";
+  kind.textContent = h.kind === "police" ? "Police station" : "Hospital";
+  const name = document.createElement("div");
+  name.className = "sr-incident-headline";
+  name.textContent = h.name;
+  const meta = document.createElement("div");
+  meta.className = "sr-incident-meta";
+  meta.textContent = h.distanceMeters < 20 ? "On the route" : `${Math.round(h.distanceMeters)} m from the route`;
+  root.append(kind, name, meta);
+  return root;
+}
+
 /** Builds popup content with textContent only (place names come from external APIs). */
 function locationPopup(title: string, location: Location): HTMLElement {
   const root = document.createElement("div");
@@ -123,7 +146,7 @@ function fitRoutes(map: L.Map, routes: Route[] | null, insets: MapInsets) {
   });
 }
 
-function communityPopup(spot: CommunitySpot, threshold: string): HTMLElement {
+function communityPopup(spot: CommunitySpot, threshold: string, onConfirm?: (spot: CommunitySpot) => Promise<void>): HTMLElement {
   const root = document.createElement("div");
   root.className = "sr-incident-popup";
   const kind = document.createElement("div");
@@ -149,6 +172,24 @@ function communityPopup(spot: CommunitySpot, threshold: string): HTMLElement {
     ? "Community report · confirmed by several people · not verified"
     : `Community report · affects routes after ${threshold} people report it`;
   root.append(note);
+  if (onConfirm) {
+    // One tap adds this person's report of the same thing at the same spot.
+    const actions = document.createElement("div");
+    actions.className = "sr-popup-actions";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "👍 Seen this too";
+    button.addEventListener("click", () => {
+      button.disabled = true;
+      button.textContent = "Adding your report…";
+      onConfirm(spot).finally(() => {
+        button.disabled = false;
+        button.textContent = "👍 Seen this too";
+      });
+    });
+    actions.append(button);
+    root.append(actions);
+  }
   return root;
 }
 
@@ -185,6 +226,7 @@ export default function MapView(props: MapViewProps) {
   const crimeLayerRef = useRef<CrimeLayer | null>(null);
   const communityLayerRef = useRef<L.LayerGroup | null>(null);
   const metroLayerRef = useRef<L.LayerGroup | null>(null);
+  const helpLayerRef = useRef<L.LayerGroup | null>(null);
   const routeAnimRef = useRef<number | null>(null);
   const lastRoutesRef = useRef<Route[] | null>(null);
   const pickupMarkerRef = useRef<L.Marker | null>(null);
@@ -236,6 +278,7 @@ export default function MapView(props: MapViewProps) {
     crimeLayerRef.current = new CrimeLayer(map, { getInsets: () => latest.current.insets });
     communityLayerRef.current = L.layerGroup().addTo(map);
     metroLayerRef.current = L.layerGroup().addTo(map);
+    helpLayerRef.current = L.layerGroup().addTo(map);
     routeLayerRef.current = L.layerGroup().addTo(map);
 
     map.on("click", (event: L.LeafletMouseEvent) => {
@@ -322,6 +365,7 @@ export default function MapView(props: MapViewProps) {
       routeLayerRef.current = null;
       communityLayerRef.current = null;
       metroLayerRef.current = null;
+      helpLayerRef.current = null;
       if (routeAnimRef.current != null) cancelAnimationFrame(routeAnimRef.current);
       pickupMarkerRef.current = null;
       destinationMarkerRef.current = null;
@@ -488,7 +532,20 @@ export default function MapView(props: MapViewProps) {
         alt: `Community report: ${spot.categoryLabel}`,
         riseOnHover: true,
       });
-      marker.bindPopup(() => communityPopup(spot, String(threshold)), { maxWidth: 280 });
+      marker.bindPopup(
+        () =>
+          communityPopup(
+            spot,
+            String(threshold),
+            latest.current.onConfirmSpot
+              ? async (s) => {
+                  await latest.current.onConfirmSpot?.(s);
+                  mapRef.current?.closePopup();
+                }
+              : undefined,
+          ),
+        { maxWidth: 280 },
+      );
       layer.addLayer(marker);
     }
   }, [props.communitySpots, threshold]);
@@ -505,6 +562,25 @@ export default function MapView(props: MapViewProps) {
       layer.addLayer(marker);
     }
   }, [stations]);
+
+  // ---- Police stations and hospitals near the selected walk -----------------------
+  const helpPoints = props.helpPoints;
+  useEffect(() => {
+    const layer = helpLayerRef.current;
+    if (!layer) return;
+    layer.clearLayers();
+    for (const h of helpPoints ?? []) {
+      const what = h.kind === "police" ? "Police station" : "Hospital";
+      const marker = L.marker([h.lat, h.lng], {
+        pane: "incidentMarkers",
+        icon: h.kind === "police" ? policeIcon : hospitalIcon,
+        title: `${h.name} · ${Math.round(h.distanceMeters)} m from the route`,
+        alt: `${what}: ${h.name}`,
+      });
+      marker.bindPopup(() => helpPopup(h), { maxWidth: 260 });
+      layer.addLayer(marker);
+    }
+  }, [helpPoints]);
 
   // ---- Routes ----------------------------------------------------------------
   // The selected route draws itself from A to B with a glow and a light that runs

@@ -78,7 +78,8 @@ class NightLightTest {
         var base = TestProps.properties("key");
         var props = new com.saferoute.config.SafeRouteProperties(base.cors(), base.city(), base.providers(), base.mimo(),
                 base.ingest(), base.safety(), base.community(), base.backfill(),
-                new com.saferoute.config.SafeRouteProperties.NightLights(file.toString()), base.transit(), base.admin());
+                new com.saferoute.config.SafeRouteProperties.NightLights(file.toString()), base.transit(), base.admin(),
+                base.mongo());
         NightLightService service = new NightLightService(props);
         assertNull(service.grid());
         Files.write(file, csv());
@@ -135,13 +136,14 @@ class NightLightTest {
         var base = TestProps.properties("key");
         var props = new com.saferoute.config.SafeRouteProperties(base.cors(), base.city(), base.providers(), base.mimo(),
                 base.ingest(), base.safety(), base.community(), base.backfill(),
-                new com.saferoute.config.SafeRouteProperties.NightLights(file.toString()), base.transit(), base.admin());
+                new com.saferoute.config.SafeRouteProperties.NightLights(file.toString()), base.transit(), base.admin(),
+                base.mongo());
         var http = RouteScenario.http(true);
         var clock = java.time.Clock.fixed(java.time.Instant.parse("2026-10-05T10:00:00Z"), java.time.ZoneOffset.UTC);
         var service = new RouteSafetyService(new OsrmClient(http, props), new OverpassClient(http, props),
                 new com.saferoute.support.InMemoryIncidentStore(),
                 new com.saferoute.community.CommunityService(new com.saferoute.support.InMemoryCommunityStore(), props, clock),
-                new NightLightService(props), props, clock);
+                new NightLightService(props), CivicReportsService.disabled(), props, clock);
         var res = service.plan(new RouteDtos.RouteRequest(
                 new RouteDtos.Coordinates(RouteScenario.PICKUP.lat(), RouteScenario.PICKUP.lng()),
                 new RouteDtos.Coordinates(RouteScenario.DESTINATION.lat(), RouteScenario.DESTINATION.lng()), "walking", true));

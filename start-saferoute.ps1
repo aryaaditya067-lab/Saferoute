@@ -40,16 +40,19 @@ if ($env:SAFEROUTE_ADMIN_TOKEN) {
     $adminToken = (Get-Content $tokenFile -Raw).Trim()
 }
 
-# Database settings (PostgreSQL) live in saferoute-backend\.env, which git ignores. The backend
-# window inherits them; without the file the backend uses its built-in H2 file database.
+# Optional settings (MIMO_API_KEY, MONGODB_URI, ...) live in saferoute-backend\.env, which git
+# ignores. The backend window inherits them.
 $envFile = Join-Path $backend ".env"
 if (Test-Path $envFile) {
     Get-Content $envFile | ForEach-Object {
         if ($_ -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$') { Set-Item "env:$($matches[1])" $matches[2].Trim() }
     }
-    Write-Host "Database: $env:SAFEROUTE_DB_URL" -ForegroundColor Yellow
+}
+# The connection string contains a password, so only say which database is used.
+if ($env:MONGODB_URI) {
+    Write-Host "Database: MongoDB from MONGODB_URI in saferoute-backend\.env" -ForegroundColor Yellow
 } else {
-    Write-Host "saferoute-backend\.env not found: using the built-in H2 file database." -ForegroundColor Yellow
+    Write-Host "Database: built-in, saved in saferoute-backend\data\saferoute-db.mv" -ForegroundColor Yellow
 }
 
 Write-Host "1/3 Starting the backend (new window)..." -ForegroundColor Yellow

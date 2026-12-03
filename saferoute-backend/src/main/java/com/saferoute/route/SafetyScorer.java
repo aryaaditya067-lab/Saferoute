@@ -54,6 +54,18 @@ public class SafetyScorer {
      */
     static final double CRIME_HALF_EXPOSURE = 2.0;
 
+    /**
+     * App reports (confirmed spots near the route, relative to the other routes) and citizens'
+     * complaints to BBMP (the area's city percentile). Complaints cover the whole city every day,
+     * so they lead when both are there.
+     */
+    static double communityTerm(RouteSafety.Community c, boolean appReports, boolean complaints, double maxAppExposure) {
+        double app = appReports && maxAppExposure > 0 ? c.exposure() / maxAppExposure : 0;
+        double civic = complaints ? c.civic().score() : 0;
+        if (appReports && complaints) return 0.6 * civic + 0.4 * app;
+        return complaints ? civic : app;
+    }
+
     static double crimeTerm(double exposure) {
         return exposure <= 0 ? 0 : exposure / (exposure + CRIME_HALF_EXPOSURE);
     }
@@ -85,13 +97,26 @@ public class SafetyScorer {
      */
     public Outcome score(List<RouteCandidate> candidates, List<Incident> incidents, List<CommunityService.Spot> spots,
                          OsmContext osm, NightLightGrid lights, LocalDate today) {
+        return score(candidates, incidents, spots, osm, lights, null, null, today);
+    }
+
+    /**
+     * @param civic        citizens' complaints to BBMP (null = unavailable)
+     * @param civicWeights how much each kind of complaint matters for the travel mode
+     */
+    public Outcome score(List<RouteCandidate> candidates, List<Incident> incidents, List<CommunityService.Spot> spots,
+                         OsmContext osm, NightLightGrid lights, CivicGrid civic, CivicGrid.Weights civicWeights, LocalDate today) {
+        CivicGrid.Weights cw = civicWeights == null ? new CivicGrid.Weights(1, 0, 0) : civicWeights;
         List<RouteSafety> measured = new ArrayList<>();
         for (RouteCandidate route : candidates) {
             List<LatLng> samples = Geo.resample(route.geometry(), SAMPLE_STEP_METERS);
             RoadMatch match = osm == null ? null : matchRoads(samples, osm.roads(), osm.majorRoadsComplete());
+            RouteSafety.Civic complaints = civic == null ? RouteSafety.Civic.unavailable() : civic.measure(samples, cw);
+            RouteSafety.Community fromApp = spots == null ? RouteSafety.Community.unavailable() : community(route.geometry(), spots);
             measured.add(new RouteSafety(
                     incidents == null ? RouteSafety.Crime.unavailable() : crime(route.geometry(), incidents, today),
-                    spots == null ? RouteSafety.Community.unavailable() : community(route.geometry(), spots),
+                    new RouteSafety.Community(fromApp.available(), fromApp.spotCount(), fromApp.categories(), fromApp.exposure(),
+                            fromApp.nearestMeters(), complaints),
                     match == null ? RouteSafety.Lighting.unavailable() : match.lighting(),
                     match == null ? RouteSafety.Roads.unavailable() : match.roads(),
                     osm == null ? RouteSafety.Activity.unavailable() : activity(route, osm.activity()),
@@ -104,7 +129,9 @@ public class SafetyScorer {
 
         List<Factor> used = new ArrayList<>();
         if (incidents != null) used.add(Factor.CRIME);
-        if (spots != null && !spots.isEmpty()) used.add(Factor.COMMUNITY);
+        boolean appReports = spots != null && !spots.isEmpty();
+        boolean complaintsEverywhere = civic != null && measured.stream().allMatch(s -> s.community().civic().available());
+        if (appReports || complaintsEverywhere) used.add(Factor.COMMUNITY);
         if (lights != null && measured.stream().allMatch(
                 s -> s.nightLight().available() && s.nightLight().coveredFraction() >= MIN_NIGHT_LIGHT_COVERED)) {
             used.add(Factor.NIGHT_LIGHT);
@@ -134,7 +161,7 @@ public class SafetyScorer {
                 double weight = weight(w, f);
                 double term = switch (f) {
                     case CRIME -> crimeTerm(s.crime().exposure());
-                    case COMMUNITY -> maxCommunity > 0 ? s.community().exposure() / maxCommunity : 0;
+                    case COMMUNITY -> communityTerm(s.community(), appReports, complaintsEverywhere, maxCommunity);
                     // Share of the route in the darkest third, and how dark it is on average.
                     case NIGHT_LIGHT -> 0.5 * s.nightLight().darkFraction() + 0.5 * s.nightLight().meanDarkness();
                     case DARKNESS -> s.lighting().unlitFraction();

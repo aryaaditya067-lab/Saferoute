@@ -1,6 +1,6 @@
-import { Building2, Clock3, Lightbulb, MessageCircleWarning, MessageSquareWarning, MoonStar, Route as RouteIcon, Siren, Store } from "lucide-react";
+import { Building2, Clock3, Lightbulb, Megaphone, MessageCircleWarning, MessageSquareWarning, MoonStar, Route as RouteIcon, Siren, Store } from "lucide-react";
 import type { ReactNode } from "react";
-import type { RouteSafety } from "@/types";
+import type { CivicComplaints, RouteSafety } from "@/types";
 
 const pct = (fraction: number) => `${Math.round(fraction * 100)}%`;
 const formatMeters = (m: number) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
@@ -29,6 +29,26 @@ function Row({ icon, label, value, tone = "neutral", detail }: { icon: ReactNode
       </dd>
     </div>
   );
+}
+
+const monthYear = (iso: string | null) => {
+  if (!iso) return "";
+  const d = new Date(`${iso}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString(undefined, { month: "short", year: "numeric", timeZone: "UTC" });
+};
+
+/** Citizens' complaints to BBMP around the route, compared with the city's median. */
+function CivicRow({ civic, icon }: { civic: CivicComplaints; icon: ReactNode }) {
+  const ratio = civic.cityDarkStreetsPerKm2 > 0 ? civic.darkStreetsPerKm2 / civic.cityDarkStreetsPerKm2 : 1;
+  const value = ratio >= 0.95 && ratio <= 1.05 ? "City average" : `${ratio.toFixed(1)}× city avg`;
+  const tone: Tone = ratio >= 1.5 ? "warn" : ratio <= 0.75 ? "good" : "neutral";
+  const per = (v: number) => Math.round(v).toLocaleString();
+  const period = civic.from && civic.to ? ` (${monthYear(civic.from)} – ${monthYear(civic.to)})` : "";
+  const detail =
+    `Residents filed ${per(civic.darkStreetsPerKm2)} street-light complaints per km² a year with BBMP around this route; ` +
+    `the city median is ${per(civic.cityDarkStreetsPerKm2)}. Stray dogs: ${per(civic.strayDogsPerKm2)} (median ${per(civic.cityStrayDogsPerKm2)}); ` +
+    `footpaths: ${per(civic.footpathsPerKm2)} (median ${per(civic.cityFootpathsPerKm2)})${period}.`;
+  return <Row icon={icon} label="Street-light complaints" value={value} tone={tone} detail={detail} />;
 }
 
 /**
@@ -71,6 +91,8 @@ export function RouteSafetyFacts({ safety, serviceRadiusMeters }: { safety: Rout
             }
           />
         )}
+
+        {community?.civic?.available && <CivicRow civic={community.civic} icon={<Megaphone className={ic} />} />}
 
         {nightLight?.available && nightLight.coveredFraction >= 0.5 && (
           <Row
@@ -139,16 +161,16 @@ export function RouteSafetyFacts({ safety, serviceRadiusMeters }: { safety: Rout
           <Row
             icon={<Siren className={ic} />}
             label={`Police within ${radius}`}
-            value={pct(police.coverageFraction)}
-            detail={`${pct(police.coverageFraction)} of the route is within ${radius} of a police station.`}
+            value={police.nearbyCount > 0 ? `${pct(police.coverageFraction)} · ${police.nearbyCount} near` : pct(police.coverageFraction)}
+            detail={`${pct(police.coverageFraction)} of the route is within ${radius} of a police station; ${police.nearbyCount} station${police.nearbyCount === 1 ? "" : "s"} nearby.`}
           />
         )}
         {hospital.available && (
           <Row
             icon={<Building2 className={ic} />}
             label={`Hospital within ${radius}`}
-            value={pct(hospital.coverageFraction)}
-            detail={`${pct(hospital.coverageFraction)} of the route is within ${radius} of a hospital.`}
+            value={hospital.nearbyCount > 0 ? `${pct(hospital.coverageFraction)} · ${hospital.nearbyCount} near` : pct(hospital.coverageFraction)}
+            detail={`${pct(hospital.coverageFraction)} of the route is within ${radius} of a hospital; ${hospital.nearbyCount} nearby.`}
           />
         )}
       </dl>

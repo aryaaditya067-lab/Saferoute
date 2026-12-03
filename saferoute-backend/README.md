@@ -28,15 +28,24 @@ The server runs at http://localhost:8080.
   The response shows how many pages the search found (`pagesFound`), a preview of MiMo's reply, and how many reports were accepted, merged or rejected, with the reason for each rejection.
 - **Turning it on in the frontend:** in `../saferoute`, create `.env.local` containing `NEXT_PUBLIC_API_BASE_URL=http://localhost:8080`, then restart `npm run dev`.
 
-Data is stored in `./data/` as an H2 database file. There is nothing to install. Delete the folder to start fresh.
+### Database: MongoDB
 
-**Using PostgreSQL instead:** create a database and user, then set these before `bootRun` (tables are created on start):
+Locally there is nothing to install. Without `MONGODB_URI`, the backend runs a small MongoDB-compatible server inside itself ([mongo-java-server](https://github.com/bwaldvogel/mongo-java-server), listening on 127.0.0.1 only) and keeps everything in `./data/saferoute-db.mv`. Only one backend can use that file at a time. Delete it to start fresh.
+
+**MongoDB Atlas (free, for the deployed site):** set the cluster's connection string before `bootRun`. Collections and indexes are created on start. See [../DEPLOY.md](../DEPLOY.md).
 
 ```powershell
-$env:SAFEROUTE_DB_URL = "jdbc:postgresql://localhost:5432/saferoute"
-$env:SAFEROUTE_DB_USER = "saferoute"
-$env:SAFEROUTE_DB_PASSWORD = "<your password>"
+$env:MONGODB_URI = "mongodb+srv://<user>:<password>@<cluster>.mongodb.net/saferoute"
 ```
+
+**Moving data to another database:** download everything from one backend and add it to another. The restore keeps what the target already has, so running it twice is safe.
+
+```powershell
+Invoke-RestMethod http://localhost:8080/api/v1/admin/backup -Headers @{ "X-Admin-Token" = $env:SAFEROUTE_ADMIN_TOKEN } -OutFile .\data\saferoute-backup.json
+Invoke-RestMethod -Method Post https://<other-backend>/api/v1/admin/restore -Headers @{ "X-Admin-Token" = "<its admin token>" } -ContentType "application/json" -InFile .\data\saferoute-backup.json
+```
+
+The backup includes the salt used to hash reporter ids, so keep the file private (`./data/` is not committed).
 
 **MiMo setup:** enable the Web Search plugin in the MiMo console (Plugin Management). Each ingest run makes three web-search requests plus one short reading request per new article (up to 40), and MiMo bills web search per request on top of tokens.
 

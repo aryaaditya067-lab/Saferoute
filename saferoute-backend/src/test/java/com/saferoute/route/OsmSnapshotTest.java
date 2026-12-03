@@ -59,6 +59,19 @@ class OsmSnapshotTest {
     }
 
     @Test
+    void placeNamesAreUnquotedAndClinicsAreNotHospitals() {
+        String places = String.join("\n",
+                "@type\t@id\t@lat\t@lon\tamenity\tshop\thealthcare\trailway\tstation\tpublic_transport\tsubway\tname\tname:en\tnetwork\toperator\topening_hours",
+                "node\t21\t12.97\t77.60\thospital\t\t\t\t\t\t\t\"HCG, Koramangala\"\t\t\t\t",
+                "node\t22\t12.97\t77.61\thospital\t\t\t\t\t\t\tProteeth Dental\t\t\t\t",
+                "node\t23\t12.97\t77.62\t\t\thospital\t\t\t\t\tMagnus Diagnostic Lab\t\t\t\t",
+                "node\t24\t12.97\t77.63\thospital\t\t\t\t\t\t\tSt. John's Medical College Hospital\t\t\t\t");
+        OsmContext osm = OverpassClient.snapshot(ROADS, places);
+        assertEquals(List.of("HCG, Koramangala", "St. John's Medical College Hospital"),
+                osm.hospitals().stream().map(OsmContext.Poi::name).toList());
+    }
+
+    @Test
     void withTheSnapshotPointsAwayFromMainRoadsAreSmallerStreets() {
         OsmContext osm = OverpassClient.snapshot(ROADS, PLACES);
         List<LatLng> samples = List.of(new LatLng(12.97, 77.595), new LatLng(12.97, 77.60),

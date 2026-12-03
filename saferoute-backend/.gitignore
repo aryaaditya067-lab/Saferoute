@@ -1,6 +1,7 @@
 .gradle/
 build/
-data/
+/data/
 .idea/
 *.iml
 .env
+tools/civic-data/

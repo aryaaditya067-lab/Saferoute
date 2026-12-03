@@ -42,8 +42,18 @@ export interface RouteSafety {
     /** Metres from the route to the closest reported incident; null when none is near. */
     nearestMeters: number | null;
   };
-  /** Community-reported spots (confirmed by several people) within 150 m of the route. */
-  community: { available: boolean; spotCount: number; categories: string[]; exposure: number; nearestMeters: number | null };
+  /**
+   * Community signals: spots app users reported (confirmed by several people) within 150 m of the
+   * route, and citizens' complaints to BBMP around it (`civic`).
+   */
+  community: {
+    available: boolean;
+    spotCount: number;
+    categories: string[];
+    exposure: number;
+    nearestMeters: number | null;
+    civic?: CivicComplaints;
+  };
   lighting: { available: boolean; litFraction: number; unlitFraction: number; unknownFraction: number };
   /** Share of the route on main roads (trunk/primary/secondary/tertiary) vs smaller streets. */
   roads: { available: boolean; mainRoadFraction: number; minorRoadFraction: number };
@@ -76,6 +86,25 @@ export interface RouteSafety {
   riskIndex: number | null;
 }
 
+/**
+ * Complaints Bengaluru residents filed with BBMP (Sahaaya / Namma Bengaluru) around a route, per
+ * km² per year, next to the city's median. `from`/`to`: the 12 months covered (YYYY-MM-DD).
+ */
+export interface CivicComplaints {
+  available: boolean;
+  coveredFraction: number;
+  /** Average city percentile along the route, 0..1, weighted for the travel mode. */
+  score: number;
+  darkStreetsPerKm2: number;
+  strayDogsPerKm2: number;
+  footpathsPerKm2: number;
+  cityDarkStreetsPerKm2: number;
+  cityStrayDogsPerKm2: number;
+  cityFootpathsPerKm2: number;
+  from: string | null;
+  to: string | null;
+}
+
 export type SafetyFactor = "crime" | "community" | "nightLight" | "darkness" | "mainRoads" | "activity" | "police" | "hospital";
 
 /** How the backend ranked the routes in a response. */
@@ -103,6 +132,18 @@ export interface Route {
   /** Present when the backend ranked the routes. */
   labels?: RouteLabel[];
   safety?: RouteSafety;
+  /** Walking only: police stations and hospitals near this route, nearest first. */
+  helpPoints?: HelpPoint[] | null;
+}
+
+/** A police station or hospital near a walking route (OpenStreetMap). */
+export interface HelpPoint {
+  kind: "police" | "hospital";
+  name: string;
+  lat: number;
+  lng: number;
+  /** Metres from the route. */
+  distanceMeters: number;
 }
 
 export interface RouteRequest {

@@ -2,6 +2,8 @@ package com.saferoute.ingest;
 
 import com.saferoute.common.ApiException;
 import com.saferoute.config.SafeRouteProperties;
+import com.saferoute.data.DataBackup;
+import com.saferoute.data.MongoConnection;
 import com.saferoute.incident.IncidentStore;
 import com.saferoute.route.OverpassClient;
 import java.nio.charset.StandardCharsets;
@@ -12,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -26,10 +29,15 @@ public class AdminController {
     private final SafeRouteProperties properties;
     private final Clock clock;
     private final OverpassClient overpass;
+    private final DataBackup dataBackup;
+    private final MongoConnection database;
 
     public AdminController(IncidentIngestService ingest, BackfillService backfill, IncidentStore store, MimoClient mimo,
-                           SafeRouteProperties properties, Clock clock, OverpassClient overpass) {
+                           SafeRouteProperties properties, Clock clock, OverpassClient overpass, DataBackup dataBackup,
+                           MongoConnection database) {
         this.overpass = overpass;
+        this.dataBackup = dataBackup;
+        this.database = database;
         this.ingest = ingest;
         this.backfill = backfill;
         this.store = store;
@@ -43,6 +51,7 @@ public class AdminController {
     public Map<String, Object> status() {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("city", properties.city().name());
+        out.put("database", database.isLocal() ? "built-in local MongoDB" : "MongoDB");
         out.put("mimoConfigured", mimo.configured());
         out.put("ingestEnabled", properties.ingest().enabled());
         out.put("ingestInterval", properties.ingest().interval().toString());
@@ -94,6 +103,25 @@ public class AdminController {
     public OverpassClient.SnapshotInfo refreshOsmSnapshot(@RequestHeader(value = "X-Admin-Token", required = false) String token) {
         checkToken(token);
         return overpass.refreshSnapshot();
+    }
+
+    /**
+     * Everything in the database (crime reports, articles already read, ingest runs, community
+     * reports, settings) as one JSON file. Requires X-Admin-Token. The file contains the salt of the
+     * reporter hashes: keep it private.
+     */
+    @GetMapping("/api/v1/admin/backup")
+    public DataBackup.Backup backup(@RequestHeader(value = "X-Admin-Token", required = false) String token) {
+        checkToken(token);
+        return dataBackup.export();
+    }
+
+    /** Adds a backup file's contents to this database; what is already here is kept. Requires X-Admin-Token. */
+    @PostMapping("/api/v1/admin/restore")
+    public DataBackup.RestoreResult restore(@RequestHeader(value = "X-Admin-Token", required = false) String token,
+                                            @RequestBody DataBackup.Backup backup) {
+        checkToken(token);
+        return dataBackup.restore(backup);
     }
 
     /** Runs one ingest now. Requires the X-Admin-Token header. */

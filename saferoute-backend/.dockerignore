@@ -1,0 +1,8 @@
+# Never put secrets or local data in the image.
+.env
+data/
+build/
+.gradle/
+tools/civic-data/
+*.iml
+.idea/

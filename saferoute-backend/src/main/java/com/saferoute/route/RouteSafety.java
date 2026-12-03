@@ -26,10 +26,33 @@ public record RouteSafety(
         }
     }
 
-    /** Community-reported spots (confirmed by several people) near the route. */
-    public record Community(boolean available, int spotCount, List<String> categories, double exposure, Double nearestMeters) {
+    /**
+     * Community signals: spots app users reported (confirmed by several people) near the route
+     * ({@code available} says whether that data was there), and citizens' complaints to BBMP
+     * in the area the route passes ({@code civic}).
+     */
+    public record Community(boolean available, int spotCount, List<String> categories, double exposure, Double nearestMeters,
+                            Civic civic) {
+        public Community(boolean available, int spotCount, List<String> categories, double exposure, Double nearestMeters) {
+            this(available, spotCount, categories, exposure, nearestMeters, Civic.unavailable());
+        }
+
         public static Community unavailable() {
             return new Community(false, 0, List.of(), 0, null);
+        }
+    }
+
+    /**
+     * Complaints Bengaluru residents filed with BBMP (complaints per km² per year) around the
+     * route, next to the city's median. {@code score}: the route's average city percentile, 0..1,
+     * weighted for the travel mode. Available when at least half the route is inside the city.
+     */
+    public record Civic(boolean available, double coveredFraction, double score,
+                        double darkStreetsPerKm2, double strayDogsPerKm2, double footpathsPerKm2,
+                        double cityDarkStreetsPerKm2, double cityStrayDogsPerKm2, double cityFootpathsPerKm2,
+                        String from, String to) {
+        public static Civic unavailable() {
+            return new Civic(false, 0, 0, 0, 0, 0, 0, 0, 0, null, null);
         }
     }
 

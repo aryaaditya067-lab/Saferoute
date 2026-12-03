@@ -33,7 +33,8 @@ import {
 import { describeNearby, reverseGeocode } from "@/services/geocoding";
 import { getCurrentPosition, getLocationPermission } from "@/services/location";
 import { getRoutes } from "@/services/routing";
-import type { Coordinates, GeoPosition, Location, MapBounds, PickTarget, SavedPlaceKey, TravelMode } from "@/types";
+import { submitCommunityReport } from "@/services/community";
+import type { CommunitySpot, Coordinates, GeoPosition, Location, MapBounds, PickTarget, SavedPlaceKey, TravelMode } from "@/types";
 
 const MapView = dynamic(() => import("@/components/map/MapView"), {
   ssr: false,
@@ -301,6 +302,26 @@ export function SafeRouteApp() {
     [notify],
   );
 
+  /** "Seen this too": adds this device's report of the same thing at an existing spot. */
+  const confirmSpot = useCallback(
+    async (spot: CommunitySpot) => {
+      try {
+        const updated = await submitCommunityReport({ category: spot.category, lat: spot.lat, lng: spot.lng });
+        communityLayer.refresh();
+        const needed = communityLayer.confirmThreshold ?? 3;
+        notify(
+          updated.confirmed
+            ? `Thanks. ${updated.reporters} people have reported this spot, so routes now take it into account.`
+            : `Thanks, added. ${updated.reporters} of ${needed} reports are needed before routes take it into account.`,
+          "success",
+        );
+      } catch (error) {
+        notify(serverMessage(error) ?? describeError(error), "error");
+      }
+    },
+    [communityLayer, notify],
+  );
+
   /** Opens the report dialog for a point and fills in a readable place name when available. */
   const openReport = useCallback((point: Coordinates) => {
     setReportAt({ point, label: null });
@@ -424,8 +445,10 @@ export function SafeRouteApp() {
         communitySpots={showCommunity ? communityLayer.spots : []}
         communityConfirmThreshold={communityLayer.confirmThreshold ?? 3}
         stations={routeState.status === "success" ? (routeState.response.transit?.stations ?? undefined) : undefined}
+        helpPoints={routeState.status === "success" ? (selectedRoute?.helpPoints ?? undefined) : undefined}
         nightMode={nightMode}
         onReportAt={communityLayer.enabled ? openReport : undefined}
+        onConfirmSpot={communityLayer.enabled ? confirmSpot : undefined}
         onSelectRoute={setSelectedRouteId}
         onPick={handlePick}
         onDropPin={setPin}

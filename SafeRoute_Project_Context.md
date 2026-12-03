@@ -98,7 +98,7 @@ Spring Boot backend (Java 21)
    ├─ Street data ─────── OpenStreetMap Overpass (3 servers)
    ├─ Night lights ────── NASA Black Marble grid (CSV, loaded at startup)
    ├─ Crime ingest ────── GDELT news → keyword classifier → locality gazetteer
-   ├─ Community reports ─ H2 database (salted hashes only)
+   ├─ Community reports ─ MongoDB (salted hashes only)
    └─ Safety scorer ───── measures each route → Fastest / Balanced / Safest
 ```
 
@@ -108,7 +108,7 @@ Spring Boot backend (Java 21)
 |---|---|
 | Frontend | Next.js 16, React 19, TypeScript, Tailwind CSS v4, Leaflet |
 | Backend | Java 21, Spring Boot 4, Gradle |
-| Database | H2 (file-based) |
+| Database | MongoDB (Atlas when deployed; built-in local server on a PC) |
 | Maps & data | OpenStreetMap, OSRM, Photon, Overpass API, GDELT, NASA Black Marble |
 | Data preparation | Python (one-time conversion of the NASA file) |
 
@@ -180,7 +180,7 @@ The eight factors with base weights; walking multipliers; distance and recency w
 Routing alternatives → crime detours → lit corridor on NASA grid → main-road graph route → spur removal and de-duplication.
 
 **Slide 8 — Architecture & Tech Stack**
-Next.js + React + Tailwind + Leaflet frontend; Java Spring Boot backend; H2 database; external open data services.
+Next.js + React + Tailwind + Leaflet frontend; Java Spring Boot backend; MongoDB database; external open data services.
 
 **Slide 9 — Privacy & Trust**
 News ≠ police records (clearly labelled) · community confirmation and expiry · abuse limits · salted hashes only · no sign-up.

@@ -17,7 +17,8 @@ public record SafeRouteProperties(
         Backfill backfill,
         NightLights nightLights,
         Transit transit,
-        Admin admin) {
+        Admin admin,
+        Mongo mongo) {
 
     public record Cors(List<String> allowedOrigins) {}
 
@@ -80,4 +81,15 @@ public record SafeRouteProperties(
     public record CategoryWeights(double violent, double property) {}
 
     public record Admin(String token) {}
+
+    /**
+     * The database. {@code uri}: a MongoDB connection string (e.g. a free MongoDB Atlas cluster); its
+     * database name wins over {@code database}. Without a uri, a MongoDB-compatible server runs inside
+     * the app and keeps everything in {@code localFile}.
+     */
+    public record Mongo(String uri, String database, String localFile) {
+        public boolean external() {
+            return uri != null && !uri.isBlank();
+        }
+    }
 }

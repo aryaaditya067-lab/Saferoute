@@ -178,7 +178,11 @@ export function RoutePanel({ state, selectedRouteId, onSelect, onRetry, onClear 
             </p>
           )}
           {method.factorsUsed.includes("community") && (
-            <p className="mt-1">Community reports count only once several different people have reported the same spot.</p>
+            <p className="mt-1">
+              Community: spots app users report count once several different people report the same spot; citizens&apos;
+              complaints to BBMP (Sahaaya / Namma Bengaluru) about broken street lights, stray dogs and footpaths in the
+              last 12 months count across the city.
+            </p>
           )}
           {state.response.mode !== "driving" && (
             <p className="mt-1">
@@ -208,7 +212,7 @@ export function RoutePanel({ state, selectedRouteId, onSelect, onRetry, onClear 
 
 const FACTOR_NAMES: Record<SafetyFactor, string> = {
   crime: "reported crimes",
-  community: "community reports",
+  community: "community reports & BBMP complaints",
   nightLight: "night-time darkness, NASA",
   darkness: "unlit roads",
   mainRoads: "main roads vs side streets",

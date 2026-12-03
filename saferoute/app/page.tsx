@@ -64,7 +64,11 @@ const FACTORS: Array<{ icon: LucideIcon; title: string; body: string }> = [
   { icon: MoonStar, title: "Dark stretches", body: "NASA satellite brightness shows the parts of a route that are dark at night." },
   { icon: Lightbulb, title: "Lit main roads", body: "Street lighting and road type from OpenStreetMap." },
   { icon: Siren, title: "Help nearby", body: "Police stations and hospitals within reach along the way." },
-  { icon: MessageSquareWarning, title: "Community reports", body: "Count only after several different people confirm the same spot." },
+  {
+    icon: MessageSquareWarning,
+    title: "Community reports",
+    body: "Spots app users confirm, plus residents' complaints to BBMP about broken street lights, stray dogs and footpaths.",
+  },
 ];
 
 /** Bar widths only sketch the idea (how much each route favours safety); they are not measurements. */

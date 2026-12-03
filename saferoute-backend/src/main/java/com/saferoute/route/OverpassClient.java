@@ -68,14 +68,22 @@ public class OverpassClient {
     private final BBox snapshotBox;
     private volatile OsmContext city;
     private volatile boolean snapshotChecked;
+    /** Use the snapshot shipped with the app when the folder has none (a fresh deployment). */
+    private final boolean useSeed;
 
     public OverpassClient(HttpFetcher http, SafeRouteProperties properties) {
-        this(http, properties, null);
+        this(http, properties, null, false);
+    }
+
+    public OverpassClient(HttpFetcher http, SafeRouteProperties properties, String snapshotDir) {
+        this(http, properties, snapshotDir, false);
     }
 
     @Autowired
     public OverpassClient(HttpFetcher http, SafeRouteProperties properties,
-                          @Value("${saferoute.osm.snapshot-dir:./data/osm}") String snapshotDir) {
+                          @Value("${saferoute.osm.snapshot-dir:./data/osm}") String snapshotDir,
+                          @Value("${saferoute.osm.use-seed:true}") boolean useSeed) {
+        this.useSeed = useSeed;
         this.http = http;
         this.urls = java.util.Arrays.stream(properties.providers().overpassUrl().split(","))
                 .map(String::trim).filter(u -> !u.isEmpty()).toList();
@@ -106,6 +114,18 @@ public class OverpassClient {
         return Optional.of(new OsmContext(roads,
                 within(c.police(), serviceArea), within(c.hospitals(), serviceArea), within(c.activity(), activityArea),
                 c.stations().stream().filter(s -> serviceArea.contains(s.location())).toList(), true));
+    }
+
+    /** Police stations in an area from the city snapshot; empty without one. No network. */
+    public List<OsmContext.Poi> policeIn(BBox area) {
+        OsmContext c = city();
+        return c == null ? List.of() : within(c.police(), area);
+    }
+
+    /** Hospitals in an area from the city snapshot; empty without one. No network. */
+    public List<OsmContext.Poi> hospitalsIn(BBox area) {
+        OsmContext c = city();
+        return c == null ? List.of() : within(c.hospitals(), area);
     }
 
     private static List<OsmContext.Poi> within(List<OsmContext.Poi> pois, BBox box) {
@@ -173,10 +193,26 @@ public class OverpassClient {
             } catch (IOException | RuntimeException e) {
                 log.warn("Ignoring unreadable OpenStreetMap snapshot in {}: {}", snapshotDir, e.getMessage());
             }
+        } else if (useSeed && loadSeed()) {
+            log.info("OpenStreetMap snapshot loaded from the copy shipped with the app: {} "
+                    + "(POST /api/v1/admin/osm-snapshot saves a fresh one in {})", info(city), snapshotDir);
         } else {
             log.info("No OpenStreetMap snapshot in {}; route factors use live Overpass queries", snapshotDir);
         }
         snapshotChecked = true;
+    }
+
+    private boolean loadSeed() {
+        try {
+            String roads = com.saferoute.common.Seeds.read("osm/" + ROADS_FILE + ".gz");
+            String places = com.saferoute.common.Seeds.read("osm/" + PLACES_FILE + ".gz");
+            if (roads == null || places == null) return false;
+            city = snapshot(roads, places);
+            return true;
+        } catch (RuntimeException e) {
+            log.warn("Ignoring the OpenStreetMap snapshot shipped with the app: {}", e.getMessage());
+            return false;
+        }
     }
 
     /** Package-private for tests. */
@@ -211,6 +247,7 @@ public class OverpassClient {
             } catch (IllegalArgumentException e) {
                 continue;
             }
+            for (int k = 0; k < c.length; k++) c[k] = unquote(c[k]);
             String open = c[hours].trim().isEmpty() ? null : c[hours].trim();
             if (isMetroStation(c[railway], c[station], c[pt], c[subway])) {
                 String label = !c[nameEn].isBlank() ? c[nameEn] : !c[name].isBlank() ? c[name] : "Metro station";
@@ -219,7 +256,7 @@ public class OverpassClient {
             }
             OsmContext.Poi poi = new OsmContext.Poi(osmId, c[name], at, open);
             if ("police".equals(c[amenity])) police.add(poi);
-            if ("hospital".equals(c[amenity]) || "hospital".equals(c[healthcare])) hospitals.add(poi);
+            if (("hospital".equals(c[amenity]) || "hospital".equals(c[healthcare])) && isEmergencyHospital(c[name])) hospitals.add(poi);
             if (!c[shop].isBlank() || ACTIVITY_SET.contains(c[amenity])) activity.add(poi);
         }
     }
@@ -359,13 +396,34 @@ public class OverpassClient {
             }
             String amenity = tags.path("amenity").asText("");
             if ("police".equals(amenity) && seenPolice.add(key)) police.add(poi);
-            if (("hospital".equals(amenity) || "hospital".equals(tags.path("healthcare").asText(""))) && seenHospitals.add(key)) {
+            if (("hospital".equals(amenity) || "hospital".equals(tags.path("healthcare").asText("")))
+                    && isEmergencyHospital(tags.path("name").asText("")) && seenHospitals.add(key)) {
                 hospitals.add(poi);
             }
             boolean active = tags.has("shop") || ACTIVITY_SET.contains(amenity);
             if (active && seenActivity.add(key)) activity.add(poi);
         }
         return new OsmContext(roads, police, hospitals, activity, stations);
+    }
+
+    /** Overpass CSV keeps the quotes around values that contain commas ("HCG, Koramangala"). */
+    private static String unquote(String v) {
+        String t = v.trim();
+        return t.length() >= 2 && t.startsWith("\"") && t.endsWith("\"") ? t.substring(1, t.length() - 1).replace("\"\"", "\"") : v;
+    }
+
+    /**
+     * Places tagged as hospitals that can't help in an emergency (dental clinics, labs, eye
+     * clinics, wellness centres) are common in the data; leave them out of "hospital within reach".
+     */
+    private static final java.util.regex.Pattern NOT_EMERGENCY = java.util.regex.Pattern.compile(
+            "\\b(dental|dentist|teeth|diagnostic\\w*|lab|labs|laborator\\w*|scan\\w*|imaging|x-?ray|vision|eye|optical|optic\\w*|"
+                    + "physio\\w*|wellness|hydrotherapy|spa|ayurved\\w*|homeo\\w*|siddha|unani|skin|hair|derma\\w*|cosmetic|"
+                    + "ivf|fertility|veterinar\\w*|pet|rehab\\w*|de-?addiction)\\b",
+            java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    static boolean isEmergencyHospital(String name) {
+        return name == null || !NOT_EMERGENCY.matcher(name).find();
     }
 
     static boolean isMetroStation(JsonNode tags) {

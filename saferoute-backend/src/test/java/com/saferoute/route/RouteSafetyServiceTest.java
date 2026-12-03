@@ -56,7 +56,8 @@ class RouteSafetyServiceTest {
     static RouteSafetyService service(FakeHttp http, IncidentStore store, com.saferoute.community.CommunityStore communityStore) {
         var props = TestProps.properties("key");
         return new RouteSafetyService(new OsrmClient(http, props), new OverpassClient(http, props), store,
-                new com.saferoute.community.CommunityService(communityStore, props, CLOCK), new NightLightService(props), props, CLOCK);
+                new com.saferoute.community.CommunityService(communityStore, props, CLOCK), new NightLightService(props),
+                CivicReportsService.disabled(), props, CLOCK);
     }
 
     @Test
@@ -207,6 +208,24 @@ class RouteSafetyServiceTest {
         // One route: it carries all three.
         var labels1 = SafetyScorer.label(routes.subList(0, 1), List.of(s.apply(0.5, 0.0)));
         assertEquals(3, labels1.get(0).size());
+    }
+
+    @Test
+    void walksPassStationsThatAddLittleDetour() {
+        com.saferoute.geo.LatLng a = new com.saferoute.geo.LatLng(12.93, 77.60);
+        com.saferoute.geo.LatLng b = com.saferoute.geo.Geo.offset(a, 0, 3000);
+        OsmContext.Poi onTheWay = new OsmContext.Poi(1, "On the way", com.saferoute.geo.Geo.offset(a, 0, 1500));
+        OsmContext.Poi slightlyOff = new OsmContext.Poi(2, "Side street", com.saferoute.geo.Geo.offset(com.saferoute.geo.Geo.offset(a, 0, 2200), 90, 300));
+        OsmContext.Poi farOff = new OsmContext.Poi(3, "Far away", com.saferoute.geo.Geo.offset(com.saferoute.geo.Geo.offset(a, 0, 1500), 90, 2500));
+        OsmContext.Poi atStart = new OsmContext.Poi(4, "At the start", com.saferoute.geo.Geo.offset(a, 0, 50));
+
+        var stops = RouteSafetyService.helpStops(List.of(farOff, atStart, slightlyOff, onTheWay), a, b, 1050);
+        assertEquals(List.of(onTheWay.location(), slightlyOff.location()), stops);
+
+        var near = RouteSafetyService.helpPointsNear(List.of(a, b),
+                new OsmContext(List.of(), List.of(onTheWay, farOff), List.of(slightlyOff), List.of()), 1000);
+        assertEquals(List.of("On the way", "Side street"), near.stream().map(RouteDtos.HelpPoint::name).toList(),
+                "police within 1 km, hospitals within 500 m; the far station is left out");
     }
 
     @Test

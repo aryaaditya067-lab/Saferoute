@@ -54,12 +54,15 @@ public class RouteSafetyService {
     private final IncidentStore store;
     private final CommunityService community;
     private final NightLightService nightLights;
+    private final CivicReportsService civicReports;
     private final SafeRouteProperties properties;
     private final BBox cityBox;
     private final Clock clock;
 
     public RouteSafetyService(OsrmClient osrm, OverpassClient overpass, IncidentStore store, CommunityService community,
-                              NightLightService nightLights, SafeRouteProperties properties, Clock clock) {
+                              NightLightService nightLights, CivicReportsService civicReports, SafeRouteProperties properties,
+                              Clock clock) {
+        this.civicReports = civicReports;
         this.community = community;
         this.nightLights = nightLights;
         this.osrm = osrm;
@@ -144,6 +147,14 @@ public class RouteSafetyService {
             more.addAll(found);
             candidates = distinct(more, maxDuration);
         }
+        // On foot, also try walks that pass a police station (or a hospital), so help stays within reach.
+        if (mode == TravelMode.WALKING && seconds(started) < EXTRA_ROUTES_BUDGET_S + 6) {
+            List<RouteCandidate> found = helpPointRoutes(pickup, destination, mode);
+            bright.addAll(found);
+            List<RouteCandidate> more = new ArrayList<>(candidates);
+            more.addAll(found);
+            candidates = distinct(more, maxDuration);
+        }
 
         // Make sure there are real alternatives to compare: route via points on either
         // side of the fastest route until three distinct candidates exist.
@@ -185,7 +196,9 @@ public class RouteSafetyService {
                 log.warn("Community reports unavailable: {}", e.getMessage());
             }
         }
-        SafetyScorer.Outcome outcome = new SafetyScorer(safety).score(candidates, incidents, spots, osm, lights, today);
+        CivicGrid complaints = inCity ? civicReports.grid() : null;
+        SafetyScorer.Outcome outcome = new SafetyScorer(safety).score(candidates, incidents, spots, osm, lights,
+                complaints, CivicGrid.Weights.forMode(mode), today);
         List<SafetyScorer.Scored> chosen = outcome.routes().stream()
                 .sorted(Comparator.comparing((SafetyScorer.Scored s) -> s.labels().isEmpty())
                         .thenComparingDouble(s -> s.route().durationSeconds()))
@@ -211,7 +224,8 @@ public class RouteSafetyService {
                     Math.round(s.route().durationSeconds() * 10) / 10.0,
                     s.route().summary(),
                     s.labels().stream().map(l -> l.name().toLowerCase(Locale.ROOT)).toList(),
-                    facts));
+                    facts,
+                    mode == TravelMode.WALKING && osm != null ? helpPointsNear(s.route().geometry(), osm, safety.serviceRadiusMeters()) : null));
         }
 
         Map<String, Double> weights = new LinkedHashMap<>();
@@ -313,6 +327,84 @@ public class RouteSafetyService {
             }
         }
         return out;
+    }
+
+    /**
+     * Walks that pass a police station between the two ends (a hospital when no station fits), so
+     * the safest walk can keep help within reach. Stations come from the city snapshot; each plan
+     * goes through a station that adds little detour.
+     */
+    private List<RouteCandidate> helpPointRoutes(LatLng pickup, LatLng destination, TravelMode mode) {
+        double direct = Geo.distanceMeters(pickup, destination);
+        double maxDetour = Math.max(400, direct * 0.35);
+        BBox area = BBox.around(List.of(pickup, destination)).expand(maxDetour / 2 + 200);
+        String kind = "police station";
+        List<LatLng> stops = helpStops(overpass.policeIn(area), pickup, destination, maxDetour);
+        if (stops.isEmpty()) {
+            kind = "hospital";
+            stops = helpStops(overpass.hospitalsIn(area), pickup, destination, maxDetour);
+        }
+        List<List<LatLng>> plans = new ArrayList<>();
+        for (LatLng stop : stops) plans.add(List.of(pickup, stop, destination));
+        if (stops.size() == 2) {
+            List<LatLng> ordered = stops.stream().sorted(Comparator.comparingDouble(p -> Geo.distanceMeters(pickup, p))).toList();
+            plans.add(List.of(pickup, ordered.get(0), ordered.get(1), destination));
+        }
+        List<RouteCandidate> out = new ArrayList<>();
+        for (List<LatLng> plan : plans) {
+            try {
+                for (RouteCandidate c : osrm.route(plan, mode, false)) {
+                    RouteCandidate r = removeLoops(c);
+                    out.add(r.summary() == null || r.summary().isBlank()
+                            ? new RouteCandidate(r.geometry(), r.distanceMeters(), r.durationSeconds(), "Past a " + kind)
+                            : r);
+                }
+            } catch (ApiException e) {
+                log.info("Help-point route not routable: {}", e.getMessage());
+            }
+        }
+        log.info("Help-point routes: {} via {} {}(s)", out.size(), stops.size(), kind);
+        return out;
+    }
+
+    /** Up to two places that add the least detour to the walk, away from both ends and from each other. */
+    static List<LatLng> helpStops(List<OsmContext.Poi> places, LatLng pickup, LatLng destination, double maxDetour) {
+        double direct = Geo.distanceMeters(pickup, destination);
+        record Option(LatLng at, double detour) {}
+        List<Option> options = places.stream()
+                .map(p -> new Option(p.location(),
+                        Geo.distanceMeters(pickup, p.location()) + Geo.distanceMeters(p.location(), destination) - direct))
+                .filter(o -> o.detour() <= maxDetour)
+                .filter(o -> Geo.distanceMeters(o.at(), pickup) > 150 && Geo.distanceMeters(o.at(), destination) > 150)
+                .sorted(Comparator.comparingDouble(Option::detour))
+                .toList();
+        List<LatLng> picked = new ArrayList<>();
+        for (Option o : options) {
+            if (picked.stream().allMatch(q -> Geo.distanceMeters(q, o.at()) > 300)) picked.add(o.at());
+            if (picked.size() == 2) break;
+        }
+        return picked;
+    }
+
+    /** Police stations within {@code radius} of the route and hospitals within half of it, nearest first. */
+    static List<RouteDtos.HelpPoint> helpPointsNear(List<LatLng> route, OsmContext osm, double radius) {
+        List<RouteDtos.HelpPoint> out = new ArrayList<>();
+        out.addAll(nearRoute("police", "Police station", osm.police(), route, radius));
+        out.addAll(nearRoute("hospital", "Hospital", osm.hospitals(), route, radius / 2));
+        return out;
+    }
+
+    private static List<RouteDtos.HelpPoint> nearRoute(String kind, String fallbackName, List<OsmContext.Poi> places,
+                                                       List<LatLng> route, double radius) {
+        BBox near = BBox.around(route).expand(radius);
+        return places.stream()
+                .filter(p -> near.contains(p.location()))
+                .map(p -> new RouteDtos.HelpPoint(kind, p.name() == null || p.name().isBlank() ? fallbackName : p.name(),
+                        p.location().lat(), p.location().lng(), Math.round(Geo.distanceToPolylineMeters(p.location(), route))))
+                .filter(h -> h.distanceMeters() <= radius)
+                .sorted(Comparator.comparingDouble(RouteDtos.HelpPoint::distanceMeters))
+                .limit(6)
+                .toList();
     }
 
     /**
@@ -426,18 +518,19 @@ public class RouteSafetyService {
 
     /**
      * On foot or by bike, darkness and quiet streets matter more than in a car: lighting
-     * factors and street activity get more weight. The response reports the weights used.
+     * factors and street activity get more weight, and on foot so does help within reach
+     * (police stations, hospitals). The response reports the weights used.
      */
     static SafeRouteProperties.Safety forMode(SafeRouteProperties.Safety s, TravelMode mode) {
         SafeRouteProperties.Weights w = s.weights();
-        double night, dark, act, main;
+        double night, dark, act, main, police, hospital;
         switch (mode) {
-            case WALKING -> { night = 2.5; dark = 2.0; act = 1.5; main = 2.0; }
-            case CYCLING -> { night = 1.6; dark = 1.5; act = 1.2; main = 1.3; }
+            case WALKING -> { night = 2.5; dark = 2.0; act = 1.5; main = 2.0; police = 1.6; hospital = 1.25; }
+            case CYCLING -> { night = 1.6; dark = 1.5; act = 1.2; main = 1.3; police = 1.0; hospital = 1.0; }
             default -> { return s; }
         }
         SafeRouteProperties.Weights adjusted = new SafeRouteProperties.Weights(w.crime(), w.community(), w.nightLight() * night,
-                w.darkness() * dark, w.mainRoads() * main, w.activity() * act, w.police(), w.hospital());
+                w.darkness() * dark, w.mainRoads() * main, w.activity() * act, w.police() * police, w.hospital() * hospital);
         return new SafeRouteProperties.Safety(s.incidentWindowDays(), s.recencyHalfLifeDays(), s.minIncidentRadiusMeters(),
                 s.maxIncidentRadiusMeters(), s.serviceRadiusMeters(), s.maxDetourFactor(), adjusted, s.categoryWeights());
     }
