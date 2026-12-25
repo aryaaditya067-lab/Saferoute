@@ -95,6 +95,11 @@ body {
   background: var(--color-paper);
 }
 
+/* On wide screens the SOS button takes the bottom-right corner, so the map buttons stack above it. */
+@media (min-width: 768px) {
+  .saferoute-map .saferoute-locate { margin-bottom: 80px; }
+}
+
 .saferoute-map .leaflet-control-zoom a,
 .saferoute-map .saferoute-locate button {
   width: 40px !important;

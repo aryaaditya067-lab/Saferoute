@@ -20,6 +20,7 @@ import { NoticeToast, useNotices } from "@/components/ui/Notices";
 import { describeError, isAbortError, serverMessage } from "@/lib/errors";
 import { createId, formatCoordinates } from "@/lib/geo";
 import { useOnlineStatus, useOverlayInsets } from "@/lib/hooks";
+import { readTripLink } from "@/lib/tripLink";
 import { useCommunitySpots } from "@/lib/useCommunitySpots";
 import { useIncidents } from "@/lib/useIncidents";
 import {
@@ -61,9 +62,14 @@ function pinLocation(point: Coordinates, source: "map" | "geolocation", accuracy
 
 export function SafeRouteApp() {
   const { user, logout } = useAuth();
-  const [pickup, setPickup] = useState<Location | null>(null);
-  const [destination, setDestination] = useState<Location | null>(null);
-  const [mode, setMode] = useState<TravelMode>("driving");
+  // A trip opened from a shared link. This component only renders in the browser (after login).
+  const [sharedTrip] = useState(() => {
+    const link = readTripLink(window.location.search);
+    return link && { mode: link.mode, pickup: pinLocation(link.pickup, "map"), destination: pinLocation(link.destination, "map") };
+  });
+  const [pickup, setPickup] = useState<Location | null>(sharedTrip?.pickup ?? null);
+  const [destination, setDestination] = useState<Location | null>(sharedTrip?.destination ?? null);
+  const [mode, setMode] = useState<TravelMode>(sharedTrip?.mode ?? "driving");
   const [routeState, setRouteState] = useState<RouteState>({ status: "idle" });
   const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
   const [userPosition, setUserPosition] = useState<GeoPosition | null>(null);
@@ -204,6 +210,17 @@ export function SafeRouteApp() {
       });
   }, []);
 
+  // Opened from a shared link: show its routes straight away.
+  useEffect(() => {
+    if (!sharedTrip) return;
+    const timer = setTimeout(() => {
+      resolvePinAddress("pickup", sharedTrip.pickup);
+      resolvePinAddress("destination", sharedTrip.destination);
+      void computeRoutes(sharedTrip.pickup, sharedTrip.destination, sharedTrip.mode);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [computeRoutes, resolvePinAddress, sharedTrip]);
+
   const setPin = useCallback(
     (kind: PinKind, point: Coordinates) => {
       const location = pinLocation(point, "map");
@@ -265,13 +282,14 @@ export function SafeRouteApp() {
       const location = pinLocation(position, "geolocation", position.accuracyMeters);
       // Only fill the pickup if the user hasn't set one in the meantime.
       setPickup((prev) => prev ?? location);
-      focusPoint(position, 15);
+      // A shared trip keeps the map on its route.
+      if (!sharedTrip) focusPoint(position, 15);
       resolvePinAddress("pickup", location);
     });
     return () => {
       cancelled = true;
     };
-  }, [focusPoint, locate, resolvePinAddress]);
+  }, [focusPoint, locate, resolvePinAddress, sharedTrip]);
 
   // ---- Map picking -----------------------------------------------------------
 
@@ -463,7 +481,7 @@ export function SafeRouteApp() {
         <div className="sr-float-in pointer-events-auto flex items-center gap-2">
           <div className="sr-glass inline-flex items-center gap-2 rounded-full py-1.5 pr-3.5 pl-1.5 shadow-control">
             <LogoMark size={30} />
-            <span className="text-[15px] font-semibold tracking-tight text-ink">SafeRoute</span>
+            <span className="text-[15px] font-semibold tracking-tight text-ink max-[349px]:hidden">SafeRoute</span>
             <Link
               href="/"
               aria-label="About SafeRoute"
@@ -642,17 +660,17 @@ export function SafeRouteApp() {
         />
       )}
 
-      {/* Share trip — shows when a route has been found */}
+      {/* Share trip — shows when a route has been found. On phones it sits under the logo, off the route buttons. */}
       {routeState.status === "success" && pickup && destination && (
-        <div className="sr-float-in pointer-events-none fixed bottom-4 left-1/2 z-[1150] -translate-x-1/2 md:bottom-auto md:top-[76px] md:left-[412px] md:translate-x-0">
+        <div className="sr-float-in pointer-events-none fixed top-[calc(max(0.75rem,env(safe-area-inset-top))+3.25rem)] left-3 z-[1150] md:top-[76px] md:left-[412px]">
           <div className="pointer-events-auto">
-            <ShareTripButton pickup={pickup} destination={destination} selectedRoute={selectedRoute} />
+            <ShareTripButton pickup={pickup} destination={destination} selectedRoute={selectedRoute} mode={mode} />
           </div>
         </div>
       )}
 
       {/* SOS emergency button */}
-      <SOSButton />
+      <SOSButton sheetHeight={insets.bottom} />
 
       {savedDialog && (
         <SavedPlacesDialog

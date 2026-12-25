@@ -3,12 +3,14 @@
 import { Check, Copy, ExternalLink, MessageCircle, Phone, Share2, X } from "lucide-react";
 import { useCallback, useState } from "react";
 import { createPortal } from "react-dom";
-import type { Location, Route } from "@/types";
+import { buildTripUrl } from "@/lib/tripLink";
+import type { Location, Route, TravelMode } from "@/types";
 
 interface ShareTripProps {
   pickup: Location | null;
   destination: Location | null;
   selectedRoute: Route | undefined;
+  mode: TravelMode;
 }
 
 function buildShareText(pickup: Location | null, destination: Location | null, route: Route | undefined): string {
@@ -25,21 +27,14 @@ function buildShareText(pickup: Location | null, destination: Location | null, r
   return parts.join("\n");
 }
 
-function buildShareUrl(pickup: Location | null, destination: Location | null): string {
-  const params = new URLSearchParams();
-  if (pickup) params.set("from", `${pickup.lat},${pickup.lng}`);
-  if (destination) params.set("to", `${destination.lat},${destination.lng}`);
-  return `${window.location.origin}/app?${params.toString()}`;
-}
-
-export function ShareTripButton({ pickup, destination, selectedRoute }: ShareTripProps) {
+export function ShareTripButton({ pickup, destination, selectedRoute, mode }: ShareTripProps) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const hasTrip = pickup && destination;
 
   const shareText = buildShareText(pickup, destination, selectedRoute);
-  const shareUrl = typeof window !== "undefined" ? buildShareUrl(pickup, destination) : "";
+  const shareUrl = typeof window !== "undefined" && hasTrip ? buildTripUrl(window.location.origin, { pickup, destination, mode }) : "";
 
   const handleNativeShare = useCallback(async () => {
     if (!navigator.share) return;

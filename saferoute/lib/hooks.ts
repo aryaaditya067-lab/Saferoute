@@ -120,14 +120,15 @@ export function useOverlayInsets(panelRef: RefObject<HTMLElement | null>, header
     if (!panel) return;
 
     const measure = () => {
-      const rect = panel.getBoundingClientRect();
+      // Layout size, not getBoundingClientRect(): the panel slides in, and mid-animation its
+      // on-screen position is off, which left the map controls partly behind the sheet.
+      const panelWidth = panel.offsetWidth;
       const header = headerRef.current?.getBoundingClientRect();
       const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      const isBottomSheet = rect.width > vw * 0.85;
+      const isBottomSheet = panelWidth > vw * 0.85;
       const next: MapInsets = isBottomSheet
-        ? { top: header ? header.bottom : 0, right: 0, bottom: Math.max(0, vh - rect.top), left: 0 }
-        : { top: 0, right: 0, bottom: 0, left: Math.max(0, rect.right) };
+        ? { top: header ? header.bottom : 0, right: 0, bottom: panel.offsetHeight, left: 0 }
+        : { top: 0, right: 0, bottom: 0, left: panel.offsetLeft + panelWidth };
       setInsets((prev) =>
         prev.top === next.top && prev.right === next.right && prev.bottom === next.bottom && prev.left === next.left
           ? prev

@@ -10,7 +10,8 @@ export default function HomePage() {
   const router = useRouter();
 
   useEffect(() => {
-    if (ready && !user) router.replace("/login");
+    // Keep a shared trip (?from=&to=) through the login page.
+    if (ready && !user) router.replace(`/login${window.location.search}`);
   }, [ready, user, router]);
 
   if (!ready || !user) return null;

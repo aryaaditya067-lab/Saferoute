@@ -378,14 +378,12 @@ function mountScene(canvas: HTMLCanvasElement): (() => void) | undefined {
   // Compile the shaders off the main path first so the first frames don't stutter.
   renderer.shadowMap.needsUpdate = true;
   let disposed = false;
-  renderer
-    .compileAsync(scene, camera)
-    .catch(() => undefined)
-    .then(() => {
-      if (disposed) return;
-      started = true;
-      last = performance.now();
-    });
+  const compiled = renderer.compileAsync(scene, camera).catch(() => undefined);
+  void compiled.then(() => {
+    if (disposed) return;
+    started = true;
+    last = performance.now();
+  });
   raf = requestAnimationFrame(frame);
 
   return () => {
@@ -397,21 +395,25 @@ function mountScene(canvas: HTMLCanvasElement): (() => void) | undefined {
     document.documentElement.classList.remove("sr-lite");
     window.removeEventListener("resize", onScroll);
     document.removeEventListener("visibilitychange", onVisibility);
-    scene.traverse((obj) => {
-      if (obj instanceof THREE.Mesh || obj instanceof THREE.Points) {
-        obj.geometry.dispose();
-        const m = obj.material;
-        (Array.isArray(m) ? m : [m]).forEach((x) => x.dispose());
-      }
+    // three.js keeps polling the materials until they have compiled, so free them only after that
+    // (leaving the page early used to throw "reading 'isReady'").
+    void compiled.then(() => {
+      scene.traverse((obj) => {
+        if (obj instanceof THREE.Mesh || obj instanceof THREE.Points) {
+          obj.geometry.dispose();
+          const m = obj.material;
+          (Array.isArray(m) ? m : [m]).forEach((x) => x.dispose());
+        }
+      });
+      city.dispose();
+      fastest.dispose();
+      safest.dispose();
+      clouds.children.forEach((s) => ((s as THREE.Sprite).material as THREE.Material).dispose());
+      cloudTex.dispose();
+      glowTex.dispose();
+      env.dispose();
+      renderer.dispose();
     });
-    city.dispose();
-    fastest.dispose();
-    safest.dispose();
-    clouds.children.forEach((s) => ((s as THREE.Sprite).material as THREE.Material).dispose());
-    cloudTex.dispose();
-    glowTex.dispose();
-    env.dispose();
-    renderer.dispose();
   };
 }
 

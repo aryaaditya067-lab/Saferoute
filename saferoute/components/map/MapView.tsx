@@ -361,6 +361,9 @@ export default function MapView(props: MapViewProps) {
       crimeLayerRef.current = null;
       map.off();
       map.remove();
+      // Leaflet's zoom animation ends on a timer that remove() doesn't cancel; without this it
+      // throws when the map closes mid-zoom (e.g. signing out).
+      (map as unknown as { _animatingZoom?: boolean })._animatingZoom = false;
       mapRef.current = null;
       routeLayerRef.current = null;
       communityLayerRef.current = null;
@@ -386,7 +389,7 @@ export default function MapView(props: MapViewProps) {
       'Night imagery &copy; <a href="https://earthobservatory.nasa.gov/features/NightLights" target="_blank" rel="noreferrer">NASA Earth Observatory</a>';
     if (props.nightMode) {
       tileLayerRef.current = L.tileLayer(
-        "https://map1.vis.earthdata.nasa.gov/wmts-webmerc/VIIRS_CityLights_2012/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpg",
+        "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_CityLights_2012/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpg",
         { maxNativeZoom: 8, maxZoom: 19, attribution: nasaAttribution, crossOrigin: true },
       ).addTo(map);
     } else {

@@ -1,7 +1,7 @@
 "use client";
 
 import { Phone, Shield, X } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
 
 const EMERGENCY_CONTACTS = [
   { label: "Police", number: "112", icon: "🚔" },
@@ -10,7 +10,11 @@ const EMERGENCY_CONTACTS = [
   { label: "Fire", number: "101", icon: "🚒" },
 ];
 
-export function SOSButton() {
+/**
+ * On phones the button floats above the trip planner sheet (`sheetHeight` px tall), clear of the
+ * planner's own buttons: a stray tap here starts a call to 112.
+ */
+export function SOSButton({ sheetHeight }: { sheetHeight: number }) {
   const [open, setOpen] = useState(false);
   const [countdown, setCountdown] = useState<number | null>(null);
   const [triggered, setTriggered] = useState(false);
@@ -48,7 +52,8 @@ export function SOSButton() {
       <button
         type="button"
         onClick={startSOS}
-        className="sr-float-in pointer-events-auto fixed bottom-4 right-3 z-[1200] flex size-14 items-center justify-center rounded-full bg-danger text-white shadow-float transition-transform duration-150 hover:scale-105 active:scale-95 md:bottom-6 md:right-6 md:size-16"
+        style={{ "--sheet-height": `${sheetHeight}px` } as CSSProperties}
+        className="sr-float-in pointer-events-auto fixed right-[7.5rem] bottom-[calc(var(--sheet-height)+1.5rem)] z-[1200] flex size-14 items-center justify-center rounded-full bg-danger text-white shadow-float transition-[transform,bottom] duration-150 hover:scale-105 active:scale-95 md:bottom-6 md:right-6 md:size-16"
         aria-label="Emergency SOS"
       >
         <Shield className="size-6 md:size-7" />

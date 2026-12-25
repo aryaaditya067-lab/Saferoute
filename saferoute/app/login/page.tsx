@@ -13,7 +13,7 @@ export default function LoginPage() {
   const router = useRouter();
 
   useEffect(() => {
-    if (ready && user) router.replace("/app");
+    if (ready && user) router.replace(`/app${window.location.search}`);
   }, [ready, user, router]);
   const [role, setRole] = useState<UserRole>("user");
   const [name, setName] = useState("");
@@ -38,7 +38,7 @@ export default function LoginPage() {
     setLoading(true);
     setTimeout(() => {
       login({ name: name.trim(), email: email.trim(), role });
-      router.push("/app");
+      router.push(`/app${window.location.search}`);
     }, 600);
   }
 
@@ -184,7 +184,7 @@ export default function LoginPage() {
                 type="button"
                 onClick={() => {
                   login({ name: "Guest", email: "guest@saferoute.app", role: "user" });
-                  router.push("/app");
+                  router.push(`/app${window.location.search}`);
                 }}
                 className="inline-flex items-center gap-1.5 text-[14px] font-medium text-ink-soft transition-colors hover:text-brand"
               >
