@@ -23,7 +23,7 @@
  *   POST /api/v1/community-reports
  *        body: { category, lat, lng, note?, deviceId } -> CommunitySpot
  *   POST /api/v1/gov/login
- *        body: { name, email, accessCode } -> GovSession
+ *        body: { name, email } -> GovSession
  *   GET  /api/v1/gov/dashboard?period= | /api/v1/gov/reports | /api/v1/gov/complaints
  *   POST /api/v1/gov/reports/<id>/status   body: { status, note? } -> GovReport
  *        (all but the login need Authorization: Bearer <session token>)

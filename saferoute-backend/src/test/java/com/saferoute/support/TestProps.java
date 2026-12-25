@@ -22,7 +22,7 @@ public final class TestProps {
                 new SafeRouteProperties.NightLights("./build/no-such-nightlights.csv"),
                 new SafeRouteProperties.Transit("Asia/Kolkata", "", "", 1200),
                 new SafeRouteProperties.Admin("secret"),
-                new SafeRouteProperties.Gov("test-gov-code", Duration.ofHours(8)),
+                new SafeRouteProperties.Gov(Duration.ofHours(8)),
                 new SafeRouteProperties.Mongo("", "saferoute-test", "./build/test-db.mv"));
     }
 

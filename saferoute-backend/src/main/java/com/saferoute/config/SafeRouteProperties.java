@@ -83,8 +83,8 @@ public record SafeRouteProperties(
 
     public record Admin(String token) {}
 
-    /** Government Portal. {@code accessCode}: shared by the officials who may sign in; blank = portal off. */
-    public record Gov(String accessCode, Duration sessionLength) {}
+    /** Government Portal. */
+    public record Gov(Duration sessionLength) {}
 
     /**
      * The database. {@code uri}: a MongoDB connection string (e.g. a free MongoDB Atlas cluster); its

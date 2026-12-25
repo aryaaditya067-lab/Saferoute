@@ -15,7 +15,7 @@ const authorized = ({ token, signal }: CallOptions) => ({
   headers: { Authorization: `Bearer ${token}` },
 });
 
-export function govLogin(login: { name: string; email: string; accessCode: string }): Promise<GovSession> {
+export function govLogin(login: { name: string; email: string }): Promise<GovSession> {
   return apiPost<GovSession>(`${API_ENDPOINTS.gov}/login`, login, { timeoutMs: 20_000 });
 }
 

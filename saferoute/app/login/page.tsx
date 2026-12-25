@@ -44,10 +44,9 @@ export default function LoginPage() {
     if (!email.trim() || !email.includes("@")) { setError("Enter a valid email."); return; }
 
     if (role === "government") {
-      if (!password.trim()) { setError("Enter your department's access code."); return; }
       setLoading(true);
       try {
-        const { officer, token, expiresAt } = await govLogin({ name, email, accessCode: password });
+        const { officer, token, expiresAt } = await govLogin({ name, email });
         login({ ...officer, role, session: { token, expiresAt } });
       } catch (cause) {
         setError(describeGovError(cause));
@@ -148,27 +147,29 @@ export default function LoginPage() {
                   />
                 </Field>
 
-                <Field label={role === "government" ? "Access code" : "Password"} id="login-password" delay={540}>
-                  <div className="relative">
-                    <input
-                      id="login-password"
-                      type={showPassword ? "text" : "password"}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder={role === "government" ? "Your department's code" : "••••••••"}
-                      autoComplete={role === "government" ? "off" : "current-password"}
-                      className="sr-login-input pr-10"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((v) => !v)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted transition-colors hover:text-ink"
-                      aria-label={`${showPassword ? "Hide" : "Show"} ${role === "government" ? "access code" : "password"}`}
-                    >
-                      {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                    </button>
-                  </div>
-                </Field>
+                {role === "user" && (
+                  <Field label="Password" id="login-password" delay={540}>
+                    <div className="relative">
+                      <input
+                        id="login-password"
+                        type={showPassword ? "text" : "password"}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="••••••••"
+                        autoComplete="current-password"
+                        className="sr-login-input pr-10"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((v) => !v)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted transition-colors hover:text-ink"
+                        aria-label={showPassword ? "Hide password" : "Show password"}
+                      >
+                        {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                      </button>
+                    </div>
+                  </Field>
+                )}
               </div>
 
               {error && (
@@ -190,12 +191,6 @@ export default function LoginPage() {
                   </>
                 )}
               </button>
-
-              {role === "government" && (
-                <p className="mt-4 text-center text-[12px] text-ink-muted">
-                  The access code comes from whoever runs this SafeRoute server.
-                </p>
-              )}
             </form>
 
             <div className="mt-6 border-t border-black/[0.06] pt-5 text-center">

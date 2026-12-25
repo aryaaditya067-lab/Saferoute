@@ -14,7 +14,6 @@ You need **Java 21**. Android Studio ships one (its `jbr` folder), and Gradle do
 cd saferoute-backend
 $env:MIMO_API_KEY = "<your MiMo key>"                 # never commit this
 $env:SAFEROUTE_ADMIN_TOKEN = "<any long random text>"  # protects the manual ingest endpoint
-$env:SAFEROUTE_GOV_ACCESS_CODE = "<8 or more characters>" # sign-in code for the Government Portal
 $env:SAFEROUTE_CONTACT_EMAIL = "<your email>"          # sent in the User-Agent to public OSM services
 .\gradlew.bat bootRun
 ```
@@ -150,7 +149,7 @@ What an officer does changes the public app:
 - *In progress* shows on the spot's popup. The spot still affects routes.
 - *Resolved* removes the spot's reports from the map and from routing. A new report at the same place starts a new spot.
 
-**Signing in** takes a `.gov.in` or `.gov` address and the access code in `SAFEROUTE_GOV_ACCESS_CODE` (at least 8 characters; without it the portal is off). `START SAFEROUTE.bat` makes a code once and keeps it in `.saferoute-gov-code`. Everybody with the code can sign in, and the name and email are what they typed, not verified. Sessions last 8 hours. Changing the code ends all of them.
+**Signing in** takes a name and a `.gov.in` or `.gov` address. Neither is verified, so on a public website anybody can sign in, read the reports and mark them resolved. Sessions last 8 hours.
 
 ## API
 
@@ -162,7 +161,7 @@ What an officer does changes the public app:
 | GET | `/api/v1/geocode/reverse?lat=&lng=` | `{ "place": Location \| null }` |
 | GET | `/api/v1/community-reports?south=&west=&north=&east=` | Community spots (nearby reports of the same kind grouped; `confirmed` once 3 people reported) |
 | POST | `/api/v1/community-reports` | Adds a report: `{ category, lat, lng, note?, deviceId }`. Limits: 5 per device and 20 per IP per day, one per spot per day. Device ids and IPs are stored only as salted hashes |
-| POST | `/api/v1/gov/login` | `{ name, email, accessCode }` -> `{ token, expiresAt, officer }`. The other `/gov` calls need `Authorization: Bearer <token>` |
+| POST | `/api/v1/gov/login` | `{ name, email }` -> `{ token, expiresAt, officer }`. The other `/gov` calls need `Authorization: Bearer <token>` |
 | GET | `/api/v1/gov/dashboard?period=4w\|13w\|12m\|36m` | Crime news: totals, trend, areas, types and the reports |
 | GET | `/api/v1/gov/reports` | Community spots with their status and history, resolved ones included |
 | POST | `/api/v1/gov/reports/{id}/status` | `{ status: "in_progress" \| "resolved", note? }`; resolving needs a note |
@@ -179,7 +178,6 @@ The frontend's `types/index.ts` mirrors these shapes.
 | `MIMO_API_KEY` | none (no ingest without it) |
 | `MIMO_MODEL` | `mimo-v2.6-flash` |
 | `SAFEROUTE_ADMIN_TOKEN` | none (manual ingest disabled) |
-| `SAFEROUTE_GOV_ACCESS_CODE` | none (Government Portal off) |
 | `SAFEROUTE_INGEST_INTERVAL` | `PT3H` |
 | `SAFEROUTE_ALLOWED_ORIGINS` | `http://localhost:3000` |
 | `SAFEROUTE_ROUTER_URL` / `SAFEROUTE_GEOCODER_URL` / `SAFEROUTE_OVERPASS_URL` | the public FOSSGIS OSRM / Photon / Overpass servers |

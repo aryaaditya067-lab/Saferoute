@@ -2,7 +2,6 @@ package com.saferoute.gov;
 
 import com.saferoute.community.CommunityService;
 import com.saferoute.ingest.BackfillService;
-import jakarta.servlet.http.HttpServletRequest;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -37,8 +36,8 @@ public class GovController {
     }
 
     @PostMapping("/login")
-    public GovAuth.Session login(@RequestBody GovAuth.Login body, HttpServletRequest request) {
-        return auth.login(body, request.getRemoteAddr());
+    public GovAuth.Session login(@RequestBody GovAuth.Login body) {
+        return auth.login(body);
     }
 
     @GetMapping("/dashboard")

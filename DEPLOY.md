@@ -31,8 +31,7 @@ The backend creates its collections and indexes on first start.
    - `SAFEROUTE_ALLOWED_ORIGINS`: the website address from step 3, e.g. `https://saferoute.vercel.app`. Enter a placeholder for now and change it after step 3. Several addresses are separated by commas.
    - `MIMO_API_KEY`: your MiMo key, so MiMo AI reads the crime news (`SAFEROUTE_USE_MIMO` is `true` in `render.yaml`). Without a key the free keyword rules are used.
 3. Render generates `SAFEROUTE_ADMIN_TOKEN` itself. Find it under the service's **Environment** tab; you need it in step 4.
-4. Render also generates `SAFEROUTE_GOV_ACCESS_CODE`, the code officials use to sign in to the Government Portal (`/gov` on the website). Share it only with them. To sign everybody out, change it.
-5. The first build takes 5–10 minutes. Then `https://<service>.onrender.com/api/v1/status` should show `"database":"MongoDB"`.
+4. The first build takes 5–10 minutes. Then `https://<service>.onrender.com/api/v1/status` should show `"database":"MongoDB"`.
 
 What the backend needs ships inside it: the city's OpenStreetMap data, locality names, NASA night lights and BBMP complaint counts. It downloads nothing at start.
 
@@ -68,7 +67,7 @@ Nothing changes: `START SAFEROUTE.bat` uses the built-in database in `saferoute-
 
 ## Other hosts
 
-The backend is a plain Docker image (`saferoute-backend/Dockerfile`), so Koyeb, Railway, Fly.io, Google Cloud Run or a VPS work the same way. Set `MONGODB_URI`, `SAFEROUTE_ADMIN_TOKEN`, `SAFEROUTE_GOV_ACCESS_CODE` and `SAFEROUTE_ALLOWED_ORIGINS`. The app listens on `$PORT`, or 8080 if it isn't set.
+The backend is a plain Docker image (`saferoute-backend/Dockerfile`), so Koyeb, Railway, Fly.io, Google Cloud Run or a VPS work the same way. Set `MONGODB_URI`, `SAFEROUTE_ADMIN_TOKEN` and `SAFEROUTE_ALLOWED_ORIGINS`. The app listens on `$PORT`, or 8080 if it isn't set.
 
 Without `MONGODB_URI`, the backend falls back to its built-in database. That works, but on hosts without a persistent disk (like Render's free plan) the data is lost at every restart.
 

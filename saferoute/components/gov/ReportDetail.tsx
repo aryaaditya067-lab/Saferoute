@@ -174,7 +174,7 @@ export function ReportDetail({ report, token, onClose, onSaved }: {
             placeholder={action === "resolved" ? "e.g. Two street lights replaced on 24 December" : "e.g. Sent to the ward electrical team"}
             className="mt-1 w-full resize-none rounded-xl border border-line-strong bg-paper px-3 py-2 text-[14px] outline-none placeholder:text-ink-muted focus:border-brand"
           />
-          <p className="text-[12px] text-ink-muted">Saved with your name, email and the time. Only officers see it.</p>
+          <p className="text-[12px] text-ink-muted">Saved with your name, email and the time.</p>
           {error && <p role="alert" className="mt-2 rounded-xl bg-danger-soft px-3 py-2 text-[13px] text-danger">{error}</p>}
           <button
             type="submit"
