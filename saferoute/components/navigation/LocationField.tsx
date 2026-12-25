@@ -8,6 +8,7 @@ import { usePlaceSearch } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 import { placeAddress, placeName } from "@/lib/i18n/places";
 import { MIN_QUERY_LENGTH } from "@/services/geocoding";
+import { preloadPlaces } from "@/services/places";
 import type { Coordinates, Location } from "@/types";
 
 export type FieldMarker = "pickup" | "destination" | "search";
@@ -162,6 +163,7 @@ export function LocationField({
               search.search(event.target.value);
             }}
             onFocus={(event) => {
+              preloadPlaces();
               if (value && !editing) event.target.select();
             }}
             onBlur={stopEditing}

@@ -11,7 +11,7 @@ Turn these on by putting `NEXT_PUBLIC_API_BASE_URL=http://localhost:8080` in `.e
 
 - **Map**: an interactive Leaflet map with OpenStreetMap tiles and proper attribution. It opens on Bengaluru the first time, then remembers your last view in this browser.
 - **Current location**: uses the browser Geolocation API. It shows a live position dot with an accuracy circle and sets it as your pickup. It handles denied permission, unavailable position, timeouts, unsupported browsers and non-HTTPS pages. If you already granted permission, it locates you on load without asking again.
-- **Place search**: debounced (400 ms, at least 3 characters) and cancellable. Results are ranked near you or near the map view, and you can pick them with the keyboard. It shows loading, empty, error and rate-limit states.
+- **Place search**: debounced (400 ms, at least 3 characters) and cancellable. About 49,000 areas, landmarks, stations, shops and roads of Bengaluru ship with the website (`public/places/bengaluru.json`), so search answers at once, forgives one wrong letter per word, understands Hindi and Kannada names where OpenStreetMap has them, and needs no server. Anything not in the list goes to the online provider. Results are ranked near you or near the map view, and you can pick them with the keyboard. It shows loading, empty, error and rate-limit states.
 - **Choosing on the map**: the pin button next to a field lets you click or tap the map. Right-clicking (desktop) or long-pressing (touch) drops a pin you can set as pickup or destination. You can drag either marker to adjust it. Pins get a readable "Near …" address from reverse geocoding.
 - **Saved places**: Home, Work and College are saved in this browser (`localStorage`). They start empty. Tapping one that isn't set shows *"Home location isn't set yet."* along with a way to set it (search, current location, choose on map, or reuse the pickup or destination).
 - **Routing**: OSRM on OpenStreetMap data, for Drive, Bike and Walk. It returns real geometry, distance and duration, plus alternative routes when OSRM offers them. The map fits to the route, and you can select a route from the list or the map.
@@ -32,7 +32,7 @@ cp .env.example .env.local   # optional
 npm run dev                  # http://localhost:3000
 ```
 
-Other scripts: `npm run build`, `npm start`, `npm run lint`, `npm run typecheck`.
+Other scripts: `npm run build`, `npm start`, `npm run lint`, `npm run typecheck`, and `npm run places`, which downloads the Bengaluru place list from OpenStreetMap again.
 
 Browsers only allow geolocation on `https://` or `localhost`.
 
@@ -41,7 +41,7 @@ Browsers only allow geolocation on `https://` or `localhost`.
 | Purpose | Provider | Notes |
 |---|---|---|
 | Map tiles | `tile.openstreetmap.org` | [Tile usage policy](https://operations.osmfoundation.org/policies/tiles/). Use your own or a commercial tile server before heavy production traffic (`NEXT_PUBLIC_TILE_URL`). |
-| Search and reverse geocoding | [Photon](https://photon.komoot.io) (OSM data) | Built for search-as-you-type. **Nominatim's public server forbids client-side autocomplete**, which is why Photon is used. The client spaces requests, caches results, cancels stale requests and backs off after a 429. |
+| Search and reverse geocoding | The built-in Bengaluru list, then [Photon](https://photon.komoot.io) (both OSM data) | Photon is built for search-as-you-type, but it refuses requests from some websites, including the live one, and Render can't reach it. **Nominatim's public server forbids client-side autocomplete**, which is why Photon is used. The client spaces requests, caches results, cancels stale requests and backs off after a 429. |
 | Routing | [FOSSGIS OSRM](https://routing.openstreetmap.de/about.html) (car, bike and foot) | Requests are limited to at most 1 per second and identical requests are cached. Durations don't include live traffic. |
 
 All three public services are fair-use. For production traffic, route requests through the backend (see below) or self-host the providers.
@@ -60,6 +60,7 @@ components/
 services/
   api.ts                The ONLY place that talks to the SafeRoute backend
   geocoding.ts          searchPlaces(), reverseGeocode()
+  places.ts             The built-in Bengaluru place list
   routing.ts            getRoutes()
   location.ts           Browser geolocation wrapper
 types/                  Location, Route, RouteRequest, RouteResponse, …
