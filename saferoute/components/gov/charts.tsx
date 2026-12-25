@@ -2,6 +2,7 @@
 
 import { ChartColumn, Table2 } from "lucide-react";
 import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { useT } from "@/lib/i18n";
 import type { GovTrendBucket } from "@/types";
 import { bucketLabel, bucketTick, count, KIND_COLORS, KIND_LABELS } from "./format";
 
@@ -38,6 +39,7 @@ export function ChartCard({ title, hint, legend = false, table, children, classN
   children: ReactNode;
   className?: string;
 }) {
+  const t = useT();
   const [asTable, setAsTable] = useState(false);
   const Icon = asTable ? ChartColumn : Table2;
   return (
@@ -52,7 +54,7 @@ export function ChartCard({ title, hint, legend = false, table, children, classN
           className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-[12.5px] font-medium text-ink-soft hover:bg-cream hover:text-ink"
         >
           <Icon className="size-4" aria-hidden="true" />
-          {asTable ? "Chart" : "Table"}
+          {asTable ? t("Chart") : t("Table")}
         </button>
       }
     >
@@ -84,7 +86,7 @@ export function ChartCard({ title, hint, legend = false, table, children, classN
               {(["violent", "property"] as const).map((k) => (
                 <li key={k} className="flex items-center gap-1.5">
                   <span className="size-2.5 rounded-[3px]" style={{ background: KIND_COLORS[k] }} aria-hidden="true" />
-                  {KIND_LABELS[k]}
+                  {t(KIND_LABELS[k])}
                 </li>
               ))}
             </ul>
@@ -97,11 +99,12 @@ export function ChartCard({ title, hint, legend = false, table, children, classN
 }
 
 function TooltipRow({ kind, value }: { kind: Kind; value: number }) {
+  const t = useT();
   return (
     <div className="flex items-center gap-2">
       <span className="h-0.5 w-3 rounded-full" style={{ background: KIND_COLORS[kind] }} aria-hidden="true" />
       <span className="font-semibold tabular-nums">{count(value)}</span>
-      <span className="text-ink-muted">{KIND_LABELS[kind]}</span>
+      <span className="text-ink-muted">{t(KIND_LABELS[kind])}</span>
     </div>
   );
 }
@@ -119,6 +122,7 @@ function axis(max: number): number[] {
 
 /** Stacked columns: violent and property crimes per week or month. */
 export function TrendChart({ buckets, weekly }: { buckets: GovTrendBucket[]; weekly: boolean }) {
+  const t = useT();
   const [active, setActive] = useState<number | null>(null);
   const last = buckets.length - 1;
   const ticks = axis(Math.max(...buckets.map((b) => b.violent + b.property)));
@@ -137,16 +141,18 @@ export function TrendChart({ buckets, weekly }: { buckets: GovTrendBucket[]; wee
   return (
     <div className="mt-4 flex gap-2">
       <div className="relative h-52 w-7 shrink-0 text-right text-[11px] text-ink-muted tabular-nums" aria-hidden="true">
-        {ticks.map((t) => (
-          <span key={t} className="absolute right-0 translate-y-1/2" style={{ bottom: `${(t / top) * 100}%` }}>{count(t)}</span>
+        {ticks.map((n) => (
+          <span key={n} className="absolute right-0 translate-y-1/2" style={{ bottom: `${(n / top) * 100}%` }}>{count(n)}</span>
         ))}
       </div>
       <div
         className="relative min-w-0 flex-1 rounded-sm pb-6"
         tabIndex={0}
         role="img"
-        aria-label={`Crimes in the news per ${weekly ? "week" : "month"}. ${
-          shown ? `${bucketLabel(shown, weekly)}: ${shown.violent} violent, ${shown.property} property.` : "Use the left and right arrow keys, or the table."
+        aria-label={`${weekly ? t("Crimes in the news per week.") : t("Crimes in the news per month.")} ${
+          shown
+            ? t("{period}: {violent} violent, {property} property.", { period: bucketLabel(shown, weekly, t), violent: shown.violent, property: shown.property })
+            : t("Use the left and right arrow keys, or the table.")
         }`}
         onKeyDown={onKeyDown}
         onFocus={() => setActive((i) => i ?? last)}
@@ -154,8 +160,8 @@ export function TrendChart({ buckets, weekly }: { buckets: GovTrendBucket[]; wee
         onPointerLeave={() => setActive(null)}
       >
         <div className="relative h-52">
-          {ticks.map((t) => (
-            <div key={t} className={`absolute inset-x-0 h-px ${t ? "bg-line" : "bg-line-strong"}`} style={{ bottom: `${(t / top) * 100}%` }} />
+          {ticks.map((n) => (
+            <div key={n} className={`absolute inset-x-0 h-px ${n ? "bg-line" : "bg-line-strong"}`} style={{ bottom: `${(n / top) * 100}%` }} />
           ))}
           <div className="absolute inset-0 flex">
             {buckets.map((b, i) => (
@@ -182,8 +188,8 @@ export function TrendChart({ buckets, weekly }: { buckets: GovTrendBucket[]; wee
               style={{ left: `${at * 100}%`, bottom: "100%", transform: `translateX(${at < 0.3 ? "-12px" : at > 0.7 ? "calc(-100% + 12px)" : "-50%"}) translateY(28px)` }}
             >
               <div className="mb-1 text-ink-soft">
-                {bucketLabel(shown, weekly)}
-                {!weekly && active === last && " (so far)"}
+                {bucketLabel(shown, weekly, t)}
+                {!weekly && active === last && ` ${t("(so far)")}`}
               </div>
               <TooltipRow kind="violent" value={shown.violent} />
               <TooltipRow kind="property" value={shown.property} />
@@ -194,7 +200,7 @@ export function TrendChart({ buckets, weekly }: { buckets: GovTrendBucket[]; wee
           {buckets.map((b, i) => (
             <div key={b.from} className="relative flex-1">
               {i % every === last % every && (
-                <span className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap">{bucketTick(b, weekly)}</span>
+                <span className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap">{bucketTick(b, weekly, t)}</span>
               )}
             </div>
           ))}

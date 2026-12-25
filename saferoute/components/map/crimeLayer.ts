@@ -2,6 +2,7 @@ import L from "leaflet";
 import "./leafletGlobal";
 import "leaflet.markercluster";
 import "leaflet.heat";
+import { currentT, type Translate } from "@/lib/i18n";
 import type { Incident, MapInsets } from "@/types";
 
 /**
@@ -84,25 +85,25 @@ export function groupZones(incidents: Incident[], now = Date.now()): Zone[] {
   return [...zones.values()];
 }
 
-function formatDay(iso: string): string {
+function formatDay(iso: string, t: Translate): string {
   const day = parseDay(iso);
   if (day == null) return iso;
-  return new Date(day).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  return new Date(day).toLocaleDateString(t.locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 }
 
 /** "Today", "3 days ago", "2 weeks ago", "4 months ago". */
-export function relativeDay(iso: string, now = Date.now()): string {
+function relativeDay(iso: string, t: Translate, now = Date.now()): string {
   const day = parseDay(iso);
   if (day == null) return iso;
   const today = new Date(now);
   const days = Math.floor((Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) - day) / DAY_MS);
-  if (days <= 0) return "Today";
-  if (days === 1) return "Yesterday";
-  if (days < 7) return `${days} days ago`;
-  if (days < 60) return `${Math.floor(days / 7)} week${days < 14 ? "" : "s"} ago`;
+  if (days <= 0) return t("Today");
+  if (days === 1) return t("Yesterday");
+  if (days < 7) return t("{n} days ago", { n: days });
+  if (days < 60) return t(days < 14 ? "{n} week ago" : "{n} weeks ago", { n: Math.floor(days / 7) });
   const months = Math.floor(days / 30);
-  if (months < 24) return `${months} months ago`;
-  return `${Math.floor(days / 365)} years ago`;
+  if (months < 24) return t("{n} months ago", { n: months });
+  return t("{n} years ago", { n: Math.floor(days / 365) });
 }
 
 function inCity(locality: string): string {
@@ -150,25 +151,26 @@ function externalLink(url: URL, text: string, className?: string): HTMLAnchorEle
 
 /** Level 3: one report. All data goes in via textContent; links are http(s) only. */
 function incidentCard(incident: Incident): HTMLElement {
+  const t = currentT();
   const root = el("div", "sr-crime-card");
 
   const head = el("div", "sr-crime-card__head");
   const titles = el("div", "sr-crime-card__titles");
   titles.append(
-    el("div", "sr-crime-card__title", incident.crimeLabel),
-    el("div", "sr-crime-card__sub", incident.category === "violent" ? "Violent crime" : "Property crime"),
+    el("div", "sr-crime-card__title", t.known(incident.crimeLabel)),
+    el("div", "sr-crime-card__sub", incident.category === "violent" ? t("Violent crime") : t("Property crime")),
   );
-  head.append(badge(), titles, el("span", "sr-crime-card__pill", relativeDay(incident.occurredOn)));
+  head.append(badge(), titles, el("span", "sr-crime-card__pill", relativeDay(incident.occurredOn, t)));
 
   const facts = el("dl", "sr-crime-card__facts");
-  facts.append(row("Date", formatDay(incident.occurredOn)), row("Location", inCity(incident.locality)));
+  facts.append(row(t("Date"), formatDay(incident.occurredOn, t)), row(t("Location"), inCity(incident.locality)));
 
   const links = incident.sources
     .map((s) => ({ source: s, url: safeUrl(s.url) }))
     .filter((s): s is { source: Incident["sources"][number]; url: URL } => s.url !== null);
   const primary = links[0];
   if (primary) {
-    facts.append(row("Source", externalLink(primary.url, primary.source.site || primary.url.hostname, "sr-crime-card__source")));
+    facts.append(row(t("Source"), externalLink(primary.url, primary.source.site || primary.url.hostname, "sr-crime-card__source")));
   }
 
   root.append(head, facts, el("p", "sr-crime-card__desc", incident.headline));
@@ -179,61 +181,62 @@ function incidentCard(incident: Incident): HTMLElement {
   }
 
   if (primary) {
-    root.append(externalLink(primary.url, "View full article ↗", "sr-crime-card__cta"));
+    root.append(externalLink(primary.url, `${t("View full article")} ↗`, "sr-crime-card__cta"));
     const label = (s: (typeof links)[number]) => s.source.site || s.url.hostname;
     const seen = new Set([label(primary)]);
     const others = links.slice(1).filter((s) => !seen.has(label(s)) && seen.add(label(s)));
     if (others.length) {
       const more = el("div", "sr-crime-card__more");
-      more.append(el("span", undefined, "Also reported by"));
+      more.append(el("span", undefined, t("Also reported by")));
       for (const s of others.slice(0, 3)) more.append(externalLink(s.url, label(s)));
       root.append(more);
     }
   } else {
-    root.append(el("div", "sr-crime-card__note", "Source link unavailable"));
+    root.append(el("div", "sr-crime-card__note", t("Source link unavailable")));
   }
-  root.append(el("div", "sr-crime-card__note", "Area-level location · from news reports, not police data"));
+  root.append(el("div", "sr-crime-card__note", t("Area-level location · from news reports, not police data")));
   return root;
 }
 
-function tierOf(intensity: number): { label: string; className: string } {
-  if (intensity >= 0.6) return { label: "High crime zone", className: "is-high" };
-  if (intensity >= 0.3) return { label: "Moderate crime zone", className: "is-moderate" };
-  return { label: "Low crime zone", className: "is-low" };
+function tierOf(intensity: number) {
+  if (intensity >= 0.6) return { label: "High crime zone", className: "is-high" } as const;
+  if (intensity >= 0.3) return { label: "Moderate crime zone", className: "is-moderate" } as const;
+  return { label: "Low crime zone", className: "is-low" } as const;
 }
 
 /** Level 1: summary of a zone, with a shortcut to zoom into its reports. */
 function zoneCard(zone: Zone, intensity: number, onZoom: () => void): HTMLElement {
+  const t = currentT();
   const tier = tierOf(intensity);
   const root = el("div", `sr-crime-card sr-zone-card ${tier.className}`);
 
   const head = el("div", "sr-crime-card__head");
   const titles = el("div", "sr-crime-card__titles");
-  titles.append(el("div", "sr-crime-card__title", tier.label), el("div", "sr-crime-card__sub", `${inCity(zone.locality)} area`));
+  titles.append(el("div", "sr-crime-card__title", t(tier.label)), el("div", "sr-crime-card__sub", t("{place} area", { place: inCity(zone.locality) })));
   const count = zone.incidents.length;
-  head.append(badge(), titles, el("span", "sr-crime-card__pill", `${count} report${count === 1 ? "" : "s"}`));
+  head.append(badge(), titles, el("span", "sr-crime-card__pill", t(count === 1 ? "{n} report" : "{n} reports", { n: count })));
 
   const byType = new Map<string, number>();
   for (const i of zone.incidents) byType.set(i.crimeLabel, (byType.get(i.crimeLabel) ?? 0) + 1);
   const top = [...byType.entries()]
     .sort((a, b) => b[1] - a[1])
     .slice(0, 3)
-    .map(([label, n]) => `${label} (${n})`)
+    .map(([label, n]) => `${t.known(label)} (${n})`)
     .join(", ");
   const latest = zone.incidents.reduce((a, b) => (a.occurredOn >= b.occurredOn ? a : b));
 
   const facts = el("dl", "sr-crime-card__facts");
   facts.append(
-    row("Most reported", top),
-    row("Violent", `${zone.violent} of ${count}`),
-    row("Latest", `${relativeDay(latest.occurredOn)} · ${formatDay(latest.occurredOn)}`),
+    row(t("Most reported"), top),
+    row(t("Violent"), t("{n} of {total}", { n: zone.violent, total: count })),
+    row(t("Latest"), `${relativeDay(latest.occurredOn, t)} · ${formatDay(latest.occurredOn, t)}`),
   );
 
-  const zoom = el("button", "sr-crime-card__cta", "Zoom in to see each report →");
+  const zoom = el("button", "sr-crime-card__cta", `${t("Zoom in to see each report")} →`);
   zoom.type = "button";
   zoom.addEventListener("click", onZoom);
 
-  root.append(head, facts, zoom, el("div", "sr-crime-card__note", "Shading compares areas on screen · from news reports"));
+  root.append(head, facts, zoom, el("div", "sr-crime-card__note", t("Shading compares areas on screen · from news reports")));
   return root;
 }
 
@@ -258,6 +261,15 @@ function clusterIcon(cluster: L.MarkerCluster): L.DivIcon {
   });
 }
 
+function markerTexts(incident: Incident): Pick<L.MarkerOptions, "title" | "alt"> {
+  const t = currentT();
+  const crime = t.known(incident.crimeLabel);
+  return {
+    title: `${crime} · ${incident.locality}`,
+    alt: t("{crime} reported in {place}", { crime, place: incident.locality }),
+  };
+}
+
 class LegendControl extends L.Control {
   private box: HTMLElement | null = null;
 
@@ -274,16 +286,17 @@ class LegendControl extends L.Control {
     box.replaceChildren();
     box.hidden = level === null;
     if (level === null) return;
+    const t = currentT();
     if (level === "zones") {
-      box.append(el("div", "sr-crime-legend__title", "Crime heatmap"));
+      box.append(el("div", "sr-crime-legend__title", t("Crime heatmap")));
       const bar = el("div", "sr-crime-legend__bar");
       const scale = el("div", "sr-crime-legend__scale");
-      scale.append(el("span", undefined, "Low"), el("span", undefined, "High"));
+      scale.append(el("span", undefined, t("Low")), el("span", undefined, t("High")));
       box.append(bar, scale);
     } else {
       const title = el("div", "sr-crime-legend__title");
-      title.append(el("span", "sr-crime-legend__dot"), document.createTextNode("Crime incidents"));
-      box.append(title, el("div", "sr-crime-legend__hint", "Tap a dot for details"));
+      title.append(el("span", "sr-crime-legend__dot"), document.createTextNode(t("Crime incidents")));
+      box.append(title, el("div", "sr-crime-legend__hint", t("Tap a dot for details")));
     }
   }
 }
@@ -438,6 +451,17 @@ export class CrimeLayer {
     if (added.length) this.clusters.addLayers(added);
   }
 
+  /** After a language change: the legend and the dots' hover texts (cards are built when they open). */
+  relabel() {
+    this.legend.show(this.level);
+    for (const [id, marker] of this.markerById) {
+      const incident = this.incidents.get(id);
+      if (!incident) continue;
+      Object.assign(marker.options, markerTexts(incident));
+      if (marker.options.title) marker.getElement()?.setAttribute("title", marker.options.title);
+    }
+  }
+
   destroy() {
     this.map.off("zoomend", this.applyZoom);
     // leaflet.heat doesn't cancel its scheduled redraw on removal; it would run with no map.
@@ -456,8 +480,7 @@ export class CrimeLayer {
     const marker = L.marker([incident.lat, incident.lng], {
       pane: "incidentMarkers",
       icon: dotIcon,
-      title: `${incident.crimeLabel} · ${incident.locality}`,
-      alt: `${incident.crimeLabel} reported in ${incident.locality}`,
+      ...markerTexts(incident),
       riseOnHover: true,
     });
     // Latest copy of the report (a reload may have merged in another source).

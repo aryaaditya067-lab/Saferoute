@@ -7,6 +7,8 @@ import { RoutePanel, type RouteState } from "@/components/route/RoutePanel";
 import { IconButton } from "@/components/ui/IconButton";
 import { Spinner } from "@/components/ui/Spinner";
 import { formatDistance, formatDuration } from "@/lib/format";
+import { useT } from "@/lib/i18n";
+import { placeName } from "@/lib/i18n/places";
 import { TRAVEL_MODES } from "@/services/routing";
 import type { Coordinates, Location, PickTarget, SavedPlaceKey, SavedPlaces, TravelMode } from "@/types";
 import { LocationField } from "./LocationField";
@@ -52,6 +54,7 @@ export interface NavigationPanelProps {
 }
 
 export function NavigationPanel(props: NavigationPanelProps) {
+  const t = useT();
   const {
     panelRef,
     collapsed,
@@ -73,7 +76,7 @@ export function NavigationPanel(props: NavigationPanelProps) {
   return (
     <aside
       ref={panelRef}
-      aria-label="Trip planner"
+      aria-label={t("Trip planner")}
       className="sr-panel-in sr-glass fixed inset-x-0 bottom-0 z-[1100] flex max-h-[78dvh] flex-col rounded-t-[22px] shadow-sheet md:absolute md:top-[76px] md:bottom-auto md:left-4 md:max-h-[calc(100dvh-92px)] md:w-[392px] md:rounded-[22px] md:shadow-float"
     >
       {/* Mobile sheet handle */}
@@ -81,7 +84,7 @@ export function NavigationPanel(props: NavigationPanelProps) {
         type="button"
         onClick={props.onToggleCollapsed}
         aria-expanded={!collapsed}
-        aria-label={collapsed ? "Expand trip planner" : "Collapse trip planner"}
+        aria-label={collapsed ? t("Expand trip planner") : t("Collapse trip planner")}
         className="flex w-full shrink-0 items-center justify-center pt-2.5 pb-1 md:hidden"
       >
         <span className="h-1.5 w-10 rounded-full bg-line-strong" aria-hidden="true" />
@@ -97,22 +100,22 @@ export function NavigationPanel(props: NavigationPanelProps) {
             <span className="min-w-0">
               <span className="block text-[15px] font-semibold text-ink tabular-nums">
                 {selectedRoute
-                  ? `${selectedRoute.labels?.length ? `${labelText(selectedRoute.labels)} · ` : ""}${formatDuration(selectedRoute.durationSeconds)} · ${formatDistance(selectedRoute.distanceMeters)}`
-                  : "Where do you want to go?"}
+                  ? `${selectedRoute.labels?.length ? `${labelText(selectedRoute.labels, t)} · ` : ""}${formatDuration(selectedRoute.durationSeconds, t)} · ${formatDistance(selectedRoute.distanceMeters, t)}`
+                  : t("Where do you want to go?")}
               </span>
               {destination && (
                 <span className="block truncate text-xs text-ink-muted">
-                  To {destination.name}
-                  {selectedRoute?.summary ? ` · via ${selectedRoute.summary}` : ""}
+                  {t("To {place}", { place: placeName(destination, t) })}
+                  {selectedRoute?.summary ? ` · ${t("via {road}", { road: t.known(selectedRoute.summary) })}` : ""}
                 </span>
               )}
             </span>
             <span className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-ink-soft">
-              Edit <ChevronDown className="size-4 rotate-180" aria-hidden="true" />
+              {t("Edit")} <ChevronDown className="size-4 rotate-180" aria-hidden="true" />
             </span>
           </button>
           {routeState.status === "success" && routeState.response.routes.length > 1 && (
-            <div className="mt-3 flex gap-2 overflow-x-auto scrollbar-thin" role="radiogroup" aria-label="Available routes">
+            <div className="mt-3 flex gap-2 overflow-x-auto scrollbar-thin" role="radiogroup" aria-label={t("Available routes")}>
               {routeState.response.routes.map((route) => {
                 const active = route.id === selectedRoute?.id;
                 return (
@@ -126,8 +129,8 @@ export function NavigationPanel(props: NavigationPanelProps) {
                       active ? "border-brand bg-brand-soft/60 text-ink" : "border-line bg-paper text-ink-soft"
                     }`}
                   >
-                    {route.labels?.length ? `${labelText(route.labels)} · ` : ""}
-                    {formatDuration(route.durationSeconds)}
+                    {route.labels?.length ? `${labelText(route.labels, t)} · ` : ""}
+                    {formatDuration(route.durationSeconds, t)}
                   </button>
                 );
               })}
@@ -142,16 +145,16 @@ export function NavigationPanel(props: NavigationPanelProps) {
         }`}
       >
         <div>
-          <h1 className="sr-display text-[22px] leading-[1.15] font-semibold tracking-[-0.02em] text-ink md:text-[24px]">Where do you want to go?</h1>
-          <p className="mt-1 text-[14px] text-ink-muted">Compare the fastest and the safest way there.</p>
+          <h1 className="sr-display text-[22px] leading-[1.15] font-semibold tracking-[-0.02em] text-ink md:text-[24px]">{t("Where do you want to go?")}</h1>
+          <p className="mt-1 text-[14px] text-ink-muted">{t("Compare the fastest and the safest way there.")}</p>
         </div>
 
         <div className="flex flex-col gap-2">
           <div className="rounded-[14px] bg-[rgb(118_118_128/0.1)] transition-[background-color,box-shadow] duration-200 focus-within:bg-paper focus-within:shadow-[0_0_0_1px_rgb(0_0_0/0.06),0_4px_16px_rgb(0_0_0/0.08)]">
           <LocationField
             embedded
-            label="Pickup"
-            placeholder="Current location"
+            label={t("Pickup")}
+            placeholder={t("Current location")}
             marker="pickup"
             value={pickup}
             error={fieldErrors.pickup}
@@ -162,7 +165,7 @@ export function NavigationPanel(props: NavigationPanelProps) {
             actions={
               <>
                 <IconButton
-                  label="Use my current location"
+                  label={t("Use my current location")}
                   onClick={props.onUseCurrentLocation}
                   disabled={locating}
                   className={pickup?.source === "geolocation" ? "text-locate" : ""}
@@ -170,7 +173,7 @@ export function NavigationPanel(props: NavigationPanelProps) {
                   {locating ? <Spinner className="size-[18px] text-locate" /> : <Crosshair className="size-[18px]" aria-hidden="true" />}
                 </IconButton>
                 <IconButton
-                  label={pickTarget?.kind === "pickup" ? "Cancel choosing pickup on map" : "Choose pickup on map"}
+                  label={pickTarget?.kind === "pickup" ? t("Cancel choosing pickup on map") : t("Choose pickup on map")}
                   active={pickTarget?.kind === "pickup"}
                   aria-pressed={pickTarget?.kind === "pickup"}
                   onClick={() => props.onTogglePick("pickup")}
@@ -189,8 +192,8 @@ export function NavigationPanel(props: NavigationPanelProps) {
           </div>
           <LocationField
             embedded
-            label="Destination"
-            placeholder="Search destination"
+            label={t("Destination")}
+            placeholder={t("Search destination")}
             marker="destination"
             value={destination}
             error={fieldErrors.destination}
@@ -201,14 +204,14 @@ export function NavigationPanel(props: NavigationPanelProps) {
             actions={
               <>
                 <IconButton
-                  label="Swap pickup and destination"
+                  label={t("Swap pickup and destination")}
                   onClick={props.onSwap}
                   disabled={!pickup && !destination}
                 >
                   <ArrowUpDown className="size-[18px]" aria-hidden="true" />
                 </IconButton>
                 <IconButton
-                  label={pickTarget?.kind === "destination" ? "Cancel choosing destination on map" : "Choose destination on map"}
+                  label={pickTarget?.kind === "destination" ? t("Cancel choosing destination on map") : t("Choose destination on map")}
                   active={pickTarget?.kind === "destination"}
                   aria-pressed={pickTarget?.kind === "destination"}
                   onClick={() => props.onTogglePick("destination")}
@@ -220,8 +223,8 @@ export function NavigationPanel(props: NavigationPanelProps) {
           />
           </div>
           <p className="px-1 text-[12px] text-ink-muted">
-            Tip: <span className="hidden md:inline">right-click</span>
-            <span className="md:hidden">long-press</span> the map to drop a pin.
+            <span className="hidden md:inline">{t("Tip: right-click the map to drop a pin.")}</span>
+            <span className="md:hidden">{t("Tip: long-press the map to drop a pin.")}</span>
           </p>
         </div>
 
@@ -232,7 +235,7 @@ export function NavigationPanel(props: NavigationPanelProps) {
           onManage={props.onManageSaved}
         />
 
-        <div role="radiogroup" aria-label="Travel mode" className="grid grid-cols-3 rounded-[10px] bg-[rgb(118_118_128/0.12)] p-[2px]">
+        <div role="radiogroup" aria-label={t("Travel mode")} className="grid grid-cols-3 rounded-[10px] bg-[rgb(118_118_128/0.12)] p-[2px]">
           {TRAVEL_MODES.map((option) => {
             const Icon = MODE_ICONS[option.id];
             const active = option.id === mode;
@@ -248,7 +251,7 @@ export function NavigationPanel(props: NavigationPanelProps) {
                 }`}
               >
                 <Icon className={`size-4 ${active ? "text-brand" : ""}`} aria-hidden="true" />
-                {option.label}
+                {t(option.label)}
               </button>
             );
           })}
@@ -261,7 +264,7 @@ export function NavigationPanel(props: NavigationPanelProps) {
           className="inline-flex h-12 w-full shrink-0 items-center justify-center gap-2 rounded-[14px] bg-brand text-[16px] font-semibold text-white shadow-[0_1px_2px_rgb(0_0_0/0.08),0_8px_20px_-8px_rgb(232_117_36/0.6)] transition-[transform,background-color] duration-150 hover:bg-brand-strong active:scale-[0.98] disabled:cursor-wait disabled:opacity-80"
         >
           {loading ? <Spinner className="size-[18px]" /> : <RouteIcon className="size-[18px]" aria-hidden="true" />}
-          {loading ? "Finding routes…" : "Find safer routes"}
+          {loading ? t("Finding routes…") : t("Find safer routes")}
         </button>
 
         <RoutePanel

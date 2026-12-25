@@ -4,6 +4,8 @@ import { ArrowLeft, Crosshair, MapPinned, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Spinner } from "@/components/ui/Spinner";
 import { formatCoordinates } from "@/lib/geo";
+import { useT } from "@/lib/i18n";
+import { placeAddress, placeName } from "@/lib/i18n/places";
 import { SAVED_PLACE_KEYS, SAVED_PLACE_LABELS } from "@/lib/savedPlaces";
 import type { Coordinates, Location, SavedPlaceKey, SavedPlaces } from "@/types";
 import { LocationField } from "./LocationField";
@@ -43,6 +45,7 @@ export function SavedPlacesDialog({
   onPickOnMap,
   onUseCurrentLocation,
 }: SavedPlacesDialogProps) {
+  const t = useT();
   const [editing, setEditing] = useState<SavedPlaceKey | null>(initialKey);
   const [locating, setLocating] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -68,7 +71,7 @@ export function SavedPlacesDialog({
     if (!editing) dialogRef.current?.focus();
   }, [editing]);
 
-  const label = editing ? SAVED_PLACE_LABELS[editing] : null;
+  const label = editing ? t(SAVED_PLACE_LABELS[editing]) : "";
 
   function save(location: Location) {
     if (!editing) return;
@@ -77,15 +80,15 @@ export function SavedPlacesDialog({
   }
 
   const reuseOptions = [
-    pickup && { id: "pickup", text: "Use pickup", location: pickup },
-    destination && { id: "destination", text: "Use destination", location: destination },
+    pickup && { id: "pickup", text: t("Use pickup"), location: pickup },
+    destination && { id: "destination", text: t("Use destination"), location: destination },
   ].filter(Boolean) as Array<{ id: string; text: string; location: Location }>;
 
   return (
     <div className="fixed inset-0 z-[1300] flex items-end justify-center md:items-center" role="presentation">
       <button
         type="button"
-        aria-label="Close"
+        aria-label={t("Close")}
         tabIndex={-1}
         onClick={onClose}
         className="absolute inset-0 animate-fade-in cursor-default bg-ink/30"
@@ -103,19 +106,19 @@ export function SavedPlacesDialog({
             <button
               type="button"
               onClick={() => setEditing(null)}
-              aria-label="Back to saved places"
+              aria-label={t("Back to saved places")}
               className="-ml-1 inline-flex size-8 items-center justify-center rounded-lg text-ink-soft hover:bg-cream-deep hover:text-ink"
             >
               <ArrowLeft className="size-4" aria-hidden="true" />
             </button>
           )}
           <h2 id="saved-places-title" className="flex-1 text-base font-semibold text-ink">
-            {label ? `Set ${label}` : "Saved places"}
+            {label ? t("Set {place}", { place: label }) : t("Saved places")}
           </h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t("Close")}
             className="-mr-1 inline-flex size-8 items-center justify-center rounded-lg text-ink-soft hover:bg-cream-deep hover:text-ink"
           >
             <X className="size-4" aria-hidden="true" />
@@ -125,15 +128,15 @@ export function SavedPlacesDialog({
         {editing ? (
           <div className="flex flex-col gap-3">
             <LocationField
-              label={`${label} address`}
-              placeholder={`Search ${label?.toLowerCase()} address`}
+              label={t("{place} address", { place: label })}
+              placeholder={t("Search {place} address", { place: label.toLowerCase() })}
               value={null}
               marker="search"
               getNear={getNear}
               onSelect={save}
               autoFocus
             />
-            <p className="text-xs text-ink-muted">Saved only in this browser.</p>
+            <p className="text-xs text-ink-muted">{t("Saved only in this browser.")}</p>
             <div className="flex flex-col gap-1.5">
               <button
                 type="button"
@@ -147,7 +150,7 @@ export function SavedPlacesDialog({
                 className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-ink hover:bg-cream disabled:opacity-60"
               >
                 {locating ? <Spinner className="size-4 text-locate" /> : <Crosshair className="size-4 text-locate" aria-hidden="true" />}
-                {locating ? "Finding your location…" : "Use my current location"}
+                {locating ? t("Finding your location…") : t("Use my current location")}
               </button>
               <button
                 type="button"
@@ -155,7 +158,7 @@ export function SavedPlacesDialog({
                 className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-ink hover:bg-cream"
               >
                 <MapPinned className="size-4 text-ink-soft" aria-hidden="true" />
-                Choose on map
+                {t("Choose on map")}
               </button>
               {reuseOptions.map((option) => (
                 <button
@@ -170,8 +173,7 @@ export function SavedPlacesDialog({
                   <span className="min-w-0">
                     <span className="font-medium text-ink">{option.text}</span>
                     <span className="block truncate text-xs text-ink-muted">
-                      {option.location.name}
-                      {option.location.address ? ` · ${option.location.address}` : ""}
+                      {[placeName(option.location, t), placeAddress(option.location, t)].filter(Boolean).join(" · ")}
                     </span>
                   </span>
                 </button>
@@ -189,9 +191,9 @@ export function SavedPlacesDialog({
                     <Icon className={`size-4 ${saved ? "text-brand" : "text-ink-muted"}`} aria-hidden="true" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-semibold text-ink">{SAVED_PLACE_LABELS[key]}</span>
+                    <span className="block text-sm font-semibold text-ink">{t(SAVED_PLACE_LABELS[key])}</span>
                     <span className="block truncate text-xs text-ink-muted">
-                      {saved ? savedPlaceSubtitle(saved.location) : "Not set"}
+                      {saved ? t.known(savedPlaceSubtitle(saved.location)) : t("Not set")}
                     </span>
                   </span>
                   <button
@@ -199,14 +201,14 @@ export function SavedPlacesDialog({
                     onClick={() => setEditing(key)}
                     className="shrink-0 rounded-lg px-2.5 py-1.5 text-sm font-semibold text-brand-strong hover:bg-brand-soft"
                   >
-                    {saved ? "Change" : "Set"}
+                    {saved ? t("Change") : t("Set")}
                   </button>
                   {saved && (
                     <button
                       type="button"
                       onClick={() => onRemove(key)}
-                      aria-label={`Remove ${SAVED_PLACE_LABELS[key]}`}
-                      title="Remove"
+                      aria-label={t("Remove {place}", { place: t(SAVED_PLACE_LABELS[key]) })}
+                      title={t("Remove")}
                       className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:bg-danger-soft hover:text-danger"
                     >
                       <Trash2 className="size-4" aria-hidden="true" />

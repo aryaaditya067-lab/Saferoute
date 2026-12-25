@@ -4,6 +4,7 @@ import { ChevronRight, Download } from "lucide-react";
 import { useState } from "react";
 import { downloadCsv } from "@/lib/csv";
 import { formatCoordinates } from "@/lib/geo";
+import { useT } from "@/lib/i18n";
 import { categoryEmoji, REPORT_CATEGORIES } from "@/services/community";
 import type { GovReport, GovReportStatus, ReportCategory } from "@/types";
 import { formatDay, formatTime, STATUS_LABELS } from "./format";
@@ -13,6 +14,7 @@ export const controlStyle =
   "h-10 rounded-xl border border-line-strong bg-paper px-3 text-[14px] text-ink outline-none focus-visible:border-brand";
 
 export function DownloadButton({ onClick, disabled }: { onClick: () => void; disabled: boolean }) {
+  const t = useT();
   return (
     <button
       type="button"
@@ -21,23 +23,24 @@ export function DownloadButton({ onClick, disabled }: { onClick: () => void; dis
       className="ml-auto inline-flex h-10 items-center gap-1.5 rounded-xl border border-line-strong bg-paper px-3 text-[14px] font-medium text-ink hover:bg-cream disabled:opacity-50"
     >
       <Download className="size-4" aria-hidden="true" />
-      Download CSV
+      {t("Download CSV")}
     </button>
   );
 }
 
 export function ReportRow({ report, onOpen }: { report: GovReport; onOpen: (id: number) => void }) {
+  const t = useT();
   return (
     <button type="button" onClick={() => onOpen(report.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-cream sm:px-5">
       <span className="text-xl leading-none" aria-hidden="true">{categoryEmoji(report.category)}</span>
       <span className="min-w-0 flex-1">
         <span className="block text-[14px] font-medium text-ink">
-          {report.categoryLabel}
+          {t.known(report.categoryLabel)}
           <span className="font-normal text-ink-soft"> · {report.area ?? formatCoordinates(report)}</span>
         </span>
         <span className="block truncate text-[12.5px] text-ink-muted">
-          {report.reporters} {report.reporters === 1 ? "person" : "people"} · latest {formatDay(report.latestAt.slice(0, 10))}
-          {report.confirmed && report.status !== "resolved" && " · affects routes"}
+          {t(report.reporters === 1 ? "{n} person" : "{n} people", { n: report.reporters })} · {t("latest {date}", { date: formatDay(report.latestAt.slice(0, 10), t) })}
+          {report.confirmed && report.status !== "resolved" && ` · ${t("affects routes")}`}
           {report.notes[0] && ` · “${report.notes[0]}”`}
         </span>
       </span>
@@ -50,6 +53,7 @@ export function ReportRow({ report, onOpen }: { report: GovReport; onOpen: (id: 
 type StatusFilter = "open" | "all" | GovReportStatus;
 
 export function ReportsTab({ reports, onOpen }: { reports: GovReport[]; onOpen: (id: number) => void }) {
+  const t = useT();
   const [status, setStatus] = useState<StatusFilter>("open");
   const [category, setCategory] = useState<ReportCategory | "all">("all");
 
@@ -57,22 +61,25 @@ export function ReportsTab({ reports, onOpen }: { reports: GovReport[]; onOpen: 
   const matches = (r: GovReport, f: StatusFilter) => f === "all" || (f === "open" ? r.status !== "resolved" : r.status === f);
   const shown = inCategory.filter((r) => matches(r, status));
   const filters: Array<{ id: StatusFilter; label: string }> = [
-    { id: "open", label: "All open" },
-    { id: "new", label: "New" },
-    { id: "in_progress", label: "In progress" },
-    { id: "resolved", label: "Resolved" },
-    { id: "all", label: "All" },
+    { id: "open", label: t("All open") },
+    { id: "new", label: t("New") },
+    { id: "in_progress", label: t("In progress") },
+    { id: "resolved", label: t("Resolved") },
+    { id: "all", label: t("All") },
   ];
 
   function download() {
     downloadCsv(
       "saferoute-citizen-reports.csv",
-      ["Id", "Type", "Area", "Latitude", "Longitude", "Status", "People", "Reports", "First report", "Latest report", "What people wrote", "Last action", "Officer", "Officer email", "Action time"],
+      [
+        t("Id"), t("Type"), t("Area"), t("Latitude"), t("Longitude"), t("Status"), t("People"), t("Reports"), t("First report"), t("Latest report"),
+        t("What people wrote"), t("Last action"), t("Officer"), t("Officer email"), t("Action time"),
+      ],
       shown.map((r) => [
-        r.id, r.categoryLabel, r.area, r.lat, r.lng, STATUS_LABELS[r.status], r.reporters, r.reportCount,
-        formatTime(r.firstAt), formatTime(r.latestAt), r.notes.join(" | "),
+        r.id, t.known(r.categoryLabel), r.area, r.lat, r.lng, t(STATUS_LABELS[r.status]), r.reporters, r.reportCount,
+        formatTime(r.firstAt, t), formatTime(r.latestAt, t), r.notes.join(" | "),
         r.history[0]?.note ?? null, r.history[0]?.officerName ?? null, r.history[0]?.officerEmail ?? null,
-        r.history[0] ? formatTime(r.history[0].at) : null,
+        r.history[0] ? formatTime(r.history[0].at, t) : null,
       ]),
     );
   }
@@ -80,7 +87,7 @@ export function ReportsTab({ reports, onOpen }: { reports: GovReport[]; onOpen: 
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
-        <div role="group" aria-label="Status" className="flex flex-wrap gap-1 rounded-xl bg-cream-deep/70 p-1">
+        <div role="group" aria-label={t("Status")} className="flex flex-wrap gap-1 rounded-xl bg-cream-deep/70 p-1">
           {filters.map((f) => (
             <button
               key={f.id}
@@ -93,10 +100,10 @@ export function ReportsTab({ reports, onOpen }: { reports: GovReport[]; onOpen: 
             </button>
           ))}
         </div>
-        <select aria-label="Type" value={category} onChange={(e) => setCategory(e.target.value as ReportCategory | "all")} className={controlStyle}>
-          <option value="all">All types</option>
+        <select aria-label={t("Type")} value={category} onChange={(e) => setCategory(e.target.value as ReportCategory | "all")} className={controlStyle}>
+          <option value="all">{t("All types")}</option>
           {REPORT_CATEGORIES.map((c) => (
-            <option key={c.id} value={c.id}>{c.label}</option>
+            <option key={c.id} value={c.id}>{t(c.label)}</option>
           ))}
         </select>
         <DownloadButton onClick={download} disabled={shown.length === 0} />
@@ -105,8 +112,8 @@ export function ReportsTab({ reports, onOpen }: { reports: GovReport[]; onOpen: 
       {shown.length === 0 ? (
         <p className="mt-4 rounded-[20px] border border-line bg-paper px-5 py-10 text-center text-[14px] text-ink-muted">
           {reports.length === 0
-            ? "No citizen reports yet. They appear here as soon as somebody reports a problem on the SafeRoute map."
-            : "No reports match these filters."}
+            ? t("No citizen reports yet. They appear here as soon as somebody reports a problem on the SafeRoute map.")
+            : t("No reports match these filters.")}
         </p>
       ) : (
         <ul className="mt-4 divide-y divide-line overflow-hidden rounded-[20px] border border-line bg-paper">
@@ -118,7 +125,7 @@ export function ReportsTab({ reports, onOpen }: { reports: GovReport[]; onOpen: 
         </ul>
       )}
       <p className="mt-3 text-[12.5px] text-ink-muted">
-        Reported by SafeRoute users and not verified. New reports nobody acts on drop off the list after 60 days.
+        {t("Reported by SafeRoute users and not verified. New reports nobody acts on drop off the list after 60 days.")}
       </p>
     </div>
   );

@@ -4,6 +4,7 @@ import L from "leaflet";
 import { useEffect, useRef } from "react";
 import { communityIcon } from "@/components/map/markers";
 import { config } from "@/lib/config";
+import { useT } from "@/lib/i18n";
 import { categoryEmoji } from "@/services/community";
 import type { GovReport, Incident } from "@/types";
 
@@ -19,6 +20,7 @@ const BENGALURU: L.LatLngTuple = [12.9716, 77.5946];
 
 /** Crimes in the news per neighbourhood (numbered circles) and open citizen reports. */
 export default function GovMap(props: GovMapProps) {
+  const t = useT();
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerRef = useRef<L.LayerGroup | null>(null);
@@ -58,7 +60,7 @@ export default function GovMap(props: GovMapProps) {
       const place = here[0];
       if (!place) continue;
       const size = Math.round(Math.min(56, 18 + 7 * Math.sqrt(here.length)));
-      const label = `${name}: ${here.length} ${here.length === 1 ? "crime" : "crimes"} in the news`;
+      const label = t(here.length === 1 ? "{place}: {n} crime in the news" : "{place}: {n} crimes in the news", { place: name, n: here.length });
       L.marker([place.lat, place.lng], {
         icon: L.divIcon({ className: "sr-marker", html: `<div class="sr-gov-area">${here.length}</div>`, iconSize: [size, size] }),
         title: label,
@@ -68,7 +70,7 @@ export default function GovMap(props: GovMapProps) {
         .addTo(layer);
     }
     for (const r of reports) {
-      const label = `Citizen report: ${r.categoryLabel}${r.area ? ` near ${r.area}` : ""}`;
+      const label = t("Citizen report: {kind}", { kind: t.known(r.categoryLabel) }) + (r.area ? ` · ${t("Near {place}", { place: r.area })}` : "");
       L.marker([r.lat, r.lng], {
         icon: communityIcon(categoryEmoji(r.category), r.confirmed),
         title: label,
@@ -78,7 +80,15 @@ export default function GovMap(props: GovMapProps) {
         .on("click", () => latest.current.onOpenReport(r.id))
         .addTo(layer);
     }
-  }, [incidents, reports]);
+  }, [incidents, reports, t]);
 
-  return <div ref={containerRef} className="saferoute-map isolate h-full w-full" role="region" aria-label="Map of crimes and citizen reports" />;
+  useEffect(() => {
+    for (const [name, text] of [["in", t("Zoom in")], ["out", t("Zoom out")]] as const) {
+      const button = containerRef.current?.querySelector(`.leaflet-control-zoom-${name}`);
+      button?.setAttribute("title", text);
+      button?.setAttribute("aria-label", text);
+    }
+  }, [t]);
+
+  return <div ref={containerRef} className="saferoute-map isolate h-full w-full" role="region" aria-label={t("Map of crimes and citizen reports")} />;
 }

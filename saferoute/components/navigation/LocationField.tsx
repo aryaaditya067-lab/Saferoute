@@ -5,6 +5,8 @@ import { useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefOb
 import { Spinner } from "@/components/ui/Spinner";
 import { formatCoordinates } from "@/lib/geo";
 import { usePlaceSearch } from "@/lib/hooks";
+import { useT } from "@/lib/i18n";
+import { placeAddress, placeName } from "@/lib/i18n/places";
 import { MIN_QUERY_LENGTH } from "@/services/geocoding";
 import type { Coordinates, Location } from "@/types";
 
@@ -60,6 +62,7 @@ export function LocationField({
   autoFocus,
   embedded = false,
 }: LocationFieldProps) {
+  const t = useT();
   const listId = useId();
   const errorId = useId();
   const ownInputRef = useRef<HTMLInputElement | null>(null);
@@ -69,7 +72,7 @@ export function LocationField({
   const search = usePlaceSearch(getNear);
 
   const editing = draft !== null;
-  const displayValue = draft ?? value?.name ?? "";
+  const displayValue = draft ?? (value ? placeName(value, t) : "");
   const showPanel = editing && draft.trim().length > 0;
   const results = search.status === "success" ? search.results : [];
   const activeOptionId = activeIndex >= 0 ? `${listId}-opt-${activeIndex}` : undefined;
@@ -117,10 +120,10 @@ export function LocationField({
     localInputRef.current?.focus();
   }
 
-  const caption = !editing && value ? (value.address ?? formatCoordinates(value)) : null;
+  const caption = !editing && value ? (placeAddress(value, t) ?? formatCoordinates(value)) : null;
   const accuracy =
     !editing && value?.source === "geolocation" && value.accuracyMeters
-      ? `±${Math.round(value.accuracyMeters)} m`
+      ? `±${t("{n} m", { n: Math.round(value.accuracyMeters) })}`
       : null;
 
   return (
@@ -180,8 +183,8 @@ export function LocationField({
             type="button"
             onMouseDown={(event) => event.preventDefault()}
             onClick={handleClear}
-            aria-label={editing && draft ? "Clear search text" : `Clear ${label.toLowerCase()}`}
-            title="Clear"
+            aria-label={editing && draft ? t("Clear search text") : t("Clear {field}", { field: label.toLowerCase() })}
+            title={t("Clear")}
             className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:bg-cream-deep hover:text-ink"
           >
             <X className="size-4" aria-hidden="true" />
@@ -193,7 +196,7 @@ export function LocationField({
       {error && (
         <p id={errorId} className="mt-1.5 flex items-center gap-1.5 px-1 text-xs font-medium text-danger">
           <CircleAlert className="size-3.5 shrink-0" aria-hidden="true" />
-          {error}
+          {t.known(error)}
         </p>
       )}
 
@@ -203,30 +206,30 @@ export function LocationField({
           onMouseDown={(event) => event.preventDefault()}
         >
           {search.query.length < MIN_QUERY_LENGTH ? (
-            <p className="px-3.5 py-3 text-sm text-ink-muted">Type at least {MIN_QUERY_LENGTH} characters to search.</p>
+            <p className="px-3.5 py-3 text-sm text-ink-muted">{t("Type at least {n} characters to search.", { n: MIN_QUERY_LENGTH })}</p>
           ) : search.status === "loading" ? (
             <p className="flex items-center gap-2 px-3.5 py-3 text-sm text-ink-soft" role="status">
-              <Spinner /> Searching…
+              <Spinner /> {t("Searching…")}
             </p>
           ) : search.status === "error" ? (
             <div className="flex items-center gap-2 px-3.5 py-2.5 text-sm" role="alert">
               <CircleAlert className="size-4 shrink-0 text-danger" aria-hidden="true" />
-              <p className="flex-1 text-ink-soft">{search.error}</p>
+              <p className="flex-1 text-ink-soft">{t.known(search.error ?? "")}</p>
               <button
                 type="button"
                 onClick={search.retry}
                 className="inline-flex items-center gap-1 rounded-lg px-2 py-1 font-medium text-brand-strong hover:bg-brand-soft"
               >
-                <RotateCw className="size-3.5" aria-hidden="true" /> Retry
+                <RotateCw className="size-3.5" aria-hidden="true" /> {t("Retry")}
               </button>
             </div>
           ) : search.status === "success" && results.length === 0 ? (
             <p className="px-3.5 py-3 text-sm text-ink-muted" role="status">
-              No places found for “{search.query}”. Try another spelling or a nearby landmark.
+              {t("No places found for “{query}”. Try another spelling or a nearby landmark.", { query: search.query })}
             </p>
           ) : null}
 
-          <ul id={listId} role="listbox" aria-label={`${label} suggestions`} className="max-h-72 overflow-y-auto scrollbar-thin">
+          <ul id={listId} role="listbox" aria-label={t("{field} suggestions", { field: label })} className="max-h-72 overflow-y-auto scrollbar-thin">
             {results.map((place, index) => (
               <li
                 key={place.id}

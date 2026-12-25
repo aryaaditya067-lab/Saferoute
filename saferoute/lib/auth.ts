@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext } from "react";
+import type { Translate } from "@/lib/i18n";
 
 export type UserRole = "user" | "government";
 
@@ -10,6 +11,13 @@ export interface AuthUser {
   role: UserRole;
   /** Government officers only: the backend session behind the portal. */
   session?: { token: string; expiresAt: string };
+}
+
+/** Somebody who chose "Continue without signing in". */
+export const GUEST: AuthUser = { name: "Guest", email: "guest@saferoute.app", role: "user" };
+
+export function displayName(user: AuthUser, t: Translate): string {
+  return user.email === GUEST.email ? t("Guest") : user.name;
 }
 
 /** Where to go after signing in: officers to their portal, unless they opened a shared trip. */

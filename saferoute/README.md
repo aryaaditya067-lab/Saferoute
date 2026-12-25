@@ -17,6 +17,7 @@ Turn these on by putting `NEXT_PUBLIC_API_BASE_URL=http://localhost:8080` in `.e
 - **Routing**: OSRM on OpenStreetMap data, for Drive, Bike and Walk. It returns real geometry, distance and duration, plus alternative routes when OSRM offers them. The map fits to the route, and you can select a route from the list or the map.
 - **Errors**: covers being offline, timeouts, HTTP 429, no route, a point too far from any road, invalid or identical locations, and missing pickup or destination.
 - **Mobile**: the map fills the screen and the trip planner is a bottom sheet. The sheet lowers after routing so the route is visible, and you can switch routes from chips.
+- **Languages**: English, Hindi and Kannada, chosen with the language button in every header and remembered in this browser. English is the text in the code; the translations are in `lib/i18n/messages.ts`, and `t("…")` only accepts texts listed there. Place names, headlines and what users write are not translated.
 
 ## Pages
 

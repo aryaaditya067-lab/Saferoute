@@ -4,7 +4,7 @@ import { Building2, Info, LogOut, MapPinned, MessageSquarePlus, Moon, Sun, User,
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useAuth } from "@/lib/auth";
+import { displayName, useAuth } from "@/lib/auth";
 import { ReportDialog } from "@/components/community/ReportDialog";
 import { CrimeLayerToggle } from "@/components/map/CrimeLayerToggle";
 import { LayerToggle } from "@/components/map/LayerToggle";
@@ -15,11 +15,13 @@ import { SavedPlacesDialog, savedPlaceSubtitle } from "@/components/navigation/S
 import type { RouteState } from "@/components/route/RoutePanel";
 import { SOSButton } from "@/components/sos/SOSButton";
 import { ShareTripButton } from "@/components/trip/ShareTripButton";
+import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
 import { LogoMark } from "@/components/ui/Logo";
 import { NoticeToast, useNotices } from "@/components/ui/Notices";
 import { describeError, isAbortError, serverMessage } from "@/lib/errors";
 import { createId, formatCoordinates } from "@/lib/geo";
 import { useOnlineStatus, useOverlayInsets } from "@/lib/hooks";
+import { currentT, useT } from "@/lib/i18n";
 import { readTripLink } from "@/lib/tripLink";
 import { useCommunitySpots } from "@/lib/useCommunitySpots";
 import { useIncidents } from "@/lib/useIncidents";
@@ -39,12 +41,17 @@ import type { CommunitySpot, Coordinates, GeoPosition, Location, MapBounds, Pick
 
 const MapView = dynamic(() => import("@/components/map/MapView"), {
   ssr: false,
-  loading: () => (
-    <div className="absolute inset-0 flex items-center justify-center bg-cream-deep text-sm text-ink-muted">
-      Loading map…
-    </div>
-  ),
+  loading: () => <LoadingMap />,
 });
+
+function LoadingMap() {
+  const t = useT();
+  return (
+    <div className="absolute inset-0 flex items-center justify-center bg-cream-deep text-sm text-ink-muted">
+      {t("Loading map…")}
+    </div>
+  );
+}
 
 type FieldErrors = { pickup?: string; destination?: string };
 
@@ -61,6 +68,7 @@ function pinLocation(point: Coordinates, source: "map" | "geolocation", accuracy
 }
 
 export function SafeRouteApp() {
+  const t = useT();
   const { user, logout } = useAuth();
   // A trip opened from a shared link. This component only renders in the browser (after login).
   const [sharedTrip] = useState(() => {
@@ -243,7 +251,8 @@ export function SafeRouteApp() {
       setUserPosition(position);
       return position;
     } catch (error) {
-      notify(describeError(error, "location"), "error");
+      // currentT, not t: a language change must not start another location request.
+      notify(currentT().known(describeError(error, "location")), "error");
       return null;
     } finally {
       locatingRef.current = false;
@@ -314,10 +323,10 @@ export function SafeRouteApp() {
 
   const saveSavedPlace = useCallback(
     (key: SavedPlaceKey, location: Location) => {
-      if (savePlace(key, location)) notify(`${SAVED_PLACE_LABELS[key]} saved.`, "success");
-      else notify("Couldn't save — this browser is blocking local storage.", "error");
+      if (savePlace(key, location)) notify(t("{place} saved.", { place: t(SAVED_PLACE_LABELS[key]) }), "success");
+      else notify(t("Couldn't save — this browser is blocking local storage."), "error");
     },
-    [notify],
+    [notify, t],
   );
 
   /** "Seen this too": adds this device's report of the same thing at an existing spot. */
@@ -329,15 +338,15 @@ export function SafeRouteApp() {
         const needed = communityLayer.confirmThreshold ?? 3;
         notify(
           updated.confirmed
-            ? `Thanks. ${updated.reporters} people have reported this spot, so routes now take it into account.`
-            : `Thanks, added. ${updated.reporters} of ${needed} reports are needed before routes take it into account.`,
+            ? t("Thanks. {n} people have reported this spot, so routes now take it into account.", { n: updated.reporters })
+            : t("Thanks, added. {n} of {needed} reports are needed before routes take it into account.", { n: updated.reporters, needed }),
           "success",
         );
       } catch (error) {
-        notify(serverMessage(error) ?? describeError(error), "error");
+        notify(t.known(serverMessage(error) ?? describeError(error)), "error");
       }
     },
-    [communityLayer, notify],
+    [communityLayer, notify, t],
   );
 
   /** Opens the report dialog for a point and fills in a readable place name when available. */
@@ -438,13 +447,13 @@ export function SafeRouteApp() {
   const selectedRoute = routes?.find((r) => r.id === selectedRouteId) ?? routes?.[0];
   const pickLabel =
     pickTarget?.kind === "pickup"
-      ? "pickup"
+      ? t("Pickup").toLowerCase()
       : pickTarget?.kind === "destination"
-        ? "destination"
+        ? t("Destination").toLowerCase()
         : pickTarget?.kind === "saved"
-          ? SAVED_PLACE_LABELS[pickTarget.key]
+          ? t(SAVED_PLACE_LABELS[pickTarget.key])
           : pickTarget?.kind === "report"
-            ? "where the issue is"
+            ? t("where the issue is")
             : "";
 
   return (
@@ -480,13 +489,20 @@ export function SafeRouteApp() {
       >
         <div className="sr-float-in pointer-events-auto flex items-center gap-2">
           <div className="sr-glass inline-flex items-center gap-2 rounded-full py-1.5 pr-3.5 pl-1.5 shadow-control">
-            <LogoMark size={30} />
-            <span className="text-[15px] font-semibold tracking-tight text-ink max-[349px]:hidden">SafeRoute</span>
+            {/* On phones the logo leads to the about page; its (i) button makes room for the language. */}
+            <Link href="/" aria-label={t("About SafeRoute")} className="inline-flex items-center gap-2 rounded-full">
+              <LogoMark size={30} />
+              <span className="text-[15px] font-semibold tracking-tight text-ink max-[349px]:hidden">SafeRoute</span>
+            </Link>
+            <LanguageSwitcher
+              compact
+              className="-mr-2 ml-0.5 h-7 min-w-7 rounded-lg text-[13px] font-medium text-ink-muted hover:bg-cream-deep hover:text-ink md:px-1.5"
+            />
             <Link
               href="/"
-              aria-label="About SafeRoute"
-              title="About SafeRoute"
-              className="-mr-2 ml-0.5 inline-flex size-7 items-center justify-center rounded-lg text-ink-muted hover:bg-cream-deep hover:text-ink"
+              aria-label={t("About SafeRoute")}
+              title={t("About SafeRoute")}
+              className="-mr-2 inline-flex size-7 items-center justify-center rounded-lg text-ink-muted hover:bg-cream-deep hover:text-ink max-md:hidden"
             >
               <Info className="size-4" aria-hidden="true" />
             </Link>
@@ -496,21 +512,21 @@ export function SafeRouteApp() {
             <div className="sr-glass flex items-center gap-1.5 rounded-full py-1.5 pr-2 pl-2 shadow-control">
               {/* On phones an officer's portal button takes the initial's place: the pill must not reach the Layers button. */}
               <div className={`flex size-6 items-center justify-center rounded-full bg-brand text-[11px] font-bold text-white ${user.role === "government" ? "max-md:hidden" : ""}`}>
-                {user.name.charAt(0).toUpperCase()}
+                {displayName(user, t).charAt(0).toUpperCase()}
               </div>
-              <span className="hidden text-[13px] font-medium text-ink md:inline">{user.name}</span>
+              <span className="hidden text-[13px] font-medium text-ink md:inline">{displayName(user, t)}</span>
               {user.role === "government" && (
                 <Link
                   href="/gov"
-                  title="Government Portal"
-                  aria-label="Government Portal"
+                  title={t("Government Portal")}
+                  aria-label={t("Government Portal")}
                   className="inline-flex h-6 items-center gap-1 rounded-full bg-locate/10 px-1.5 text-[11px] font-semibold text-locate hover:bg-locate/20 md:px-2"
                 >
                   <Building2 className="size-3.5" aria-hidden="true" />
-                  <span className="hidden md:inline">Portal</span>
+                  <span className="hidden md:inline">{t("Portal")}</span>
                 </Link>
               )}
-              <button type="button" onClick={logout} className="inline-flex size-6 items-center justify-center rounded-lg text-ink-muted hover:bg-cream-deep hover:text-ink" aria-label="Sign out">
+              <button type="button" onClick={logout} className="inline-flex size-6 items-center justify-center rounded-lg text-ink-muted hover:bg-cream-deep hover:text-ink" aria-label={t("Sign out")}>
                 <LogOut className="size-3.5" />
               </button>
             </div>
@@ -520,7 +536,7 @@ export function SafeRouteApp() {
               className="sr-glass inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-semibold text-ink shadow-control hover:bg-cream-deep"
             >
               <User className="size-4" />
-              <span className="hidden sm:inline">Sign in</span>
+              <span className="hidden sm:inline">{t("Sign in")}</span>
             </Link>
           )}
         </div>
@@ -538,12 +554,12 @@ export function SafeRouteApp() {
           )}
           {communityLayer.enabled && (
             <LayerToggle
-              label="Community reports"
-              shortLabel="Community"
+              label={t("Community reports")}
+              shortLabel={t("Community")}
               dotClass="bg-[#7c3aed]"
               status={communityLayer.status}
               count={communityLayer.spots.length}
-              title={communityLayer.note ?? "Community reports"}
+              title={t.known(communityLayer.note ?? "Community reports")}
               error={communityLayer.error}
               visible={showCommunity}
               onToggle={() => setShowCommunity((v) => !v)}
@@ -558,7 +574,7 @@ export function SafeRouteApp() {
             }`}
           >
             {nightMode ? <Sun className="size-4" aria-hidden="true" /> : <Moon className="size-4 text-ink-soft" aria-hidden="true" />}
-            <span className="flex-1 text-left">{nightMode ? "Day mode" : "Night mode"}</span>
+            <span className="flex-1 text-left">{nightMode ? t("Day mode") : t("Night mode")}</span>
             <span className={`inline-block size-2 rounded-full ${nightMode ? "bg-[#fbbf24]" : "bg-[#6366f1]"}`} />
           </button>
         </MapLayers>
@@ -573,13 +589,13 @@ export function SafeRouteApp() {
           >
             {pickTarget?.kind === "report" ? (
               <>
-                <X className="size-4" aria-hidden="true" /> Cancel report
+                <X className="size-4" aria-hidden="true" /> {t("Cancel report")}
               </>
             ) : (
               <>
                 <MessageSquarePlus className="size-4 text-[#7c3aed]" aria-hidden="true" />
-                <span className="sm:hidden">Report</span>
-                <span className="hidden sm:inline">Report a safety issue</span>
+                <span className="sm:hidden">{t("Report")}</span>
+                <span className="hidden sm:inline">{t("Report a safety issue")}</span>
               </>
             )}
           </button>
@@ -593,22 +609,22 @@ export function SafeRouteApp() {
         {!online && (
           <div className="pointer-events-auto flex w-full max-w-md items-center gap-2.5 rounded-2xl bg-ink px-3.5 py-2.5 text-sm text-paper shadow-float">
             <WifiOff className="size-4 shrink-0" aria-hidden="true" />
-            You&apos;re offline. Search, routing and new map areas need a connection.
+            {t("You're offline. Search, routing and new map areas need a connection.")}
           </div>
         )}
         {pickTarget && (
           <div className="pointer-events-auto flex w-full max-w-md animate-slide-down items-center gap-2.5 rounded-2xl border border-brand/40 bg-paper py-2 pr-2 pl-3.5 text-sm text-ink shadow-float">
             <MapPinned className="size-4 shrink-0 text-brand" aria-hidden="true" />
             <p className="flex-1">
-              <span className="hidden md:inline">Click</span>
-              <span className="md:hidden">Tap</span> the map to set {pickLabel}.
+              <span className="hidden md:inline">{t("Click the map to set {place}.", { place: pickLabel })}</span>
+              <span className="md:hidden">{t("Tap the map to set {place}.", { place: pickLabel })}</span>
             </p>
             <button
               type="button"
               onClick={cancelPick}
               className="inline-flex items-center gap-1 rounded-lg px-2 py-1 font-medium text-ink-soft hover:bg-cream hover:text-ink"
             >
-              <X className="size-3.5" aria-hidden="true" /> Cancel
+              <X className="size-3.5" aria-hidden="true" /> {t("Cancel")}
             </button>
           </div>
         )}
@@ -661,8 +677,8 @@ export function SafeRouteApp() {
             communityLayer.refresh();
             notify(
               spot.confirmed
-                ? `Thanks. ${spot.reporters} people have reported this spot, so routes now take it into account.`
-                : `Thanks, report added. It affects routes once ${communityLayer.confirmThreshold ?? 3} different people report it.`,
+                ? t("Thanks. {n} people have reported this spot, so routes now take it into account.", { n: spot.reporters })
+                : t("Thanks, report added. It affects routes once {n} different people report it.", { n: communityLayer.confirmThreshold ?? 3 }),
               "success",
             );
           }}
@@ -694,8 +710,8 @@ export function SafeRouteApp() {
             if (savedDialog.initialKey) setSavedDialog(null);
           }}
           onRemove={(key) => {
-            if (removePlace(key)) notify(`${SAVED_PLACE_LABELS[key]} removed.`, "info");
-            else notify("Couldn't update saved places in this browser.", "error");
+            if (removePlace(key)) notify(t("{place} removed.", { place: t(SAVED_PLACE_LABELS[key]) }), "info");
+            else notify(t("Couldn't update saved places in this browser."), "error");
           }}
           onPickOnMap={(key) => {
             setSavedDialog(null);

@@ -2,6 +2,7 @@
 
 import { CircleAlert } from "lucide-react";
 import { Spinner } from "@/components/ui/Spinner";
+import { useT } from "@/lib/i18n";
 
 interface LayerToggleProps {
   label: string;
@@ -19,19 +20,20 @@ interface LayerToggleProps {
 
 /** Map chip that shows/hides a data layer and how many items are in view. */
 export function LayerToggle(p: LayerToggleProps) {
+  const t = useT();
   let detail: React.ReactNode;
   if (p.status === "loading") detail = <Spinner className="size-3.5 text-ink-muted" />;
-  else if (p.status === "zoomed-out") detail = <span className="hidden text-ink-muted sm:inline">Zoom in</span>;
+  else if (p.status === "zoomed-out") detail = <span className="hidden text-ink-muted sm:inline">{t("Zoom in")}</span>;
   else if (p.status === "error") detail = <CircleAlert className="size-3.5 text-danger" aria-hidden="true" />;
   else if (p.status === "ready" && p.emptyText) detail = <span className="hidden text-ink-muted sm:inline">{p.emptyText}</span>;
-  else if (p.status === "ready") detail = <span className="hidden tabular-nums sm:inline">{p.count} in view</span>;
+  else if (p.status === "ready") detail = <span className="hidden tabular-nums sm:inline">{t("{n} in view", { n: p.count })}</span>;
 
   return (
     <button
       type="button"
       onClick={p.status === "error" ? p.onRetry : p.onToggle}
       aria-pressed={p.visible}
-      title={p.status === "error" ? `${p.error} Click to retry.` : p.title}
+      title={p.status === "error" ? `${t.known(p.error ?? "")} ${t("Click to retry.")}` : p.title}
       className="flex min-h-11 w-full items-center gap-2.5 rounded-[12px] px-2.5 text-left text-[14px] font-medium text-ink transition-colors hover:bg-black/[0.04]"
     >
       <span className={`size-2.5 shrink-0 rounded-full ${p.visible ? p.dotClass : "bg-line-strong"}`} aria-hidden="true" />

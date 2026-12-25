@@ -4,6 +4,7 @@ import { ExternalLink, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Spinner } from "@/components/ui/Spinner";
 import { formatCoordinates } from "@/lib/geo";
+import { useT } from "@/lib/i18n";
 import { categoryEmoji } from "@/services/community";
 import { describeGovError, setGovReportStatus } from "@/services/gov";
 import type { GovReport } from "@/types";
@@ -20,6 +21,7 @@ export function ReportDetail({ report, token, onClose, onSaved }: {
   onClose: () => void;
   onSaved: (updated: GovReport) => void;
 }) {
+  const t = useT();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [action, setAction] = useState<Action>(report.status === "in_progress" ? "resolved" : "in_progress");
   const [note, setNote] = useState("");
@@ -50,10 +52,10 @@ export function ReportDetail({ report, token, onClose, onSaved }: {
   const options: Array<{ id: Action; label: string; hint: string }> = [
     {
       id: "in_progress",
-      label: report.status === "resolved" ? "Reopen" : report.status === "in_progress" ? "Add an update" : "Start work",
-      hint: "Stays on the public map, marked as being worked on.",
+      label: report.status === "resolved" ? t("Reopen") : report.status === "in_progress" ? t("Add an update") : t("Start work"),
+      hint: t("Stays on the public map, marked as being worked on."),
     },
-    { id: "resolved", label: "Resolved", hint: "Leaves the public map and no longer affects routes. A new citizen report brings it back." },
+    { id: "resolved", label: t("Resolved"), hint: t("Leaves the public map and no longer affects routes. A new citizen report brings it back.") },
   ];
 
   return (
@@ -70,14 +72,14 @@ export function ReportDetail({ report, token, onClose, onSaved }: {
         <div className="flex items-start gap-3">
           <span className="text-2xl leading-none" aria-hidden="true">{categoryEmoji(report.category)}</span>
           <div className="min-w-0 flex-1">
-            <h2 id="gov-report-title" className="text-[18px] font-semibold tracking-tight">{report.categoryLabel}</h2>
-            <p className="text-[13px] text-ink-muted">{report.area ? `Near ${report.area}` : formatCoordinates(report)}</p>
+            <h2 id="gov-report-title" className="text-[18px] font-semibold tracking-tight">{t.known(report.categoryLabel)}</h2>
+            <p className="text-[13px] text-ink-muted">{report.area ? t("Near {place}", { place: report.area }) : formatCoordinates(report)}</p>
           </div>
           <StatusBadge status={report.status} />
           <button
             type="button"
             onClick={() => dialogRef.current?.close()}
-            aria-label="Close"
+            aria-label={t("Close")}
             className="-mt-1 -mr-1 inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-soft hover:bg-cream-deep hover:text-ink"
           >
             <X className="size-4" aria-hidden="true" />
@@ -85,17 +87,17 @@ export function ReportDetail({ report, token, onClose, onSaved }: {
         </div>
 
         <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[13px]">
-          <dt className="text-ink-muted">Reported by</dt>
+          <dt className="text-ink-muted">{t("Reported by")}</dt>
           <dd>
-            {report.reporters} {report.reporters === 1 ? "person" : "different people"}
-            {report.reportCount > report.reporters && ` (${report.reportCount} reports)`}
-            {report.confirmed && report.status !== "resolved" && " · affects routes"}
+            {t(report.reporters === 1 ? "{n} person" : "{n} different people", { n: report.reporters })}
+            {report.reportCount > report.reporters && ` (${t("{n} reports", { n: report.reportCount })})`}
+            {report.confirmed && report.status !== "resolved" && ` · ${t("affects routes")}`}
           </dd>
-          <dt className="text-ink-muted">First report</dt>
-          <dd>{formatTime(report.firstAt)}</dd>
-          <dt className="text-ink-muted">Latest report</dt>
-          <dd>{formatTime(report.latestAt)}</dd>
-          <dt className="text-ink-muted">Location</dt>
+          <dt className="text-ink-muted">{t("First report")}</dt>
+          <dd>{formatTime(report.firstAt, t)}</dd>
+          <dt className="text-ink-muted">{t("Latest report")}</dt>
+          <dd>{formatTime(report.latestAt, t)}</dd>
+          <dt className="text-ink-muted">{t("Location")}</dt>
           <dd>
             <a
               href={`https://www.openstreetmap.org/?mlat=${report.lat}&mlon=${report.lng}#map=18/${report.lat}/${report.lng}`}
@@ -111,7 +113,7 @@ export function ReportDetail({ report, token, onClose, onSaved }: {
 
         {report.notes.length > 0 && (
           <div className="mt-4">
-            <h3 className="text-[13px] font-semibold">What people wrote</h3>
+            <h3 className="text-[13px] font-semibold">{t("What people wrote")}</h3>
             <ul className="mt-1.5 flex flex-col gap-1.5">
               {report.notes.map((n) => (
                 <li key={n} className="rounded-xl bg-cream px-3 py-2 text-[13px] break-words text-ink-soft">“{n}”</li>
@@ -122,14 +124,14 @@ export function ReportDetail({ report, token, onClose, onSaved }: {
 
         {report.history.length > 0 && (
           <div className="mt-4">
-            <h3 className="text-[13px] font-semibold">What was done</h3>
+            <h3 className="text-[13px] font-semibold">{t("What was done")}</h3>
             <ol className="mt-2 flex flex-col gap-3 border-l border-line-strong pl-3.5">
               {report.history.map((h, i) => (
                 <li key={`${h.at}-${i}`} className="text-[13px]">
-                  <div className="font-medium">{STATUS_LABELS[h.status]}</div>
+                  <div className="font-medium">{t(STATUS_LABELS[h.status])}</div>
                   {h.note && <p className="break-words whitespace-pre-line text-ink-soft">{h.note}</p>}
                   <div className="text-[12px] text-ink-muted">
-                    <span title={h.officerEmail}>{h.officerName}</span> · {formatTime(h.at)}
+                    <span title={h.officerEmail}>{h.officerName}</span> · {formatTime(h.at, t)}
                   </div>
                 </li>
               ))}
@@ -139,7 +141,7 @@ export function ReportDetail({ report, token, onClose, onSaved }: {
 
         <form onSubmit={save} className="mt-5 border-t border-line pt-4">
           <fieldset>
-            <legend className="text-[13px] font-semibold">Update this report</legend>
+            <legend className="text-[13px] font-semibold">{t("Update this report")}</legend>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
               {options.filter((o) => !(report.status === "resolved" && o.id === "resolved")).map((o) => (
                 <label
@@ -163,7 +165,7 @@ export function ReportDetail({ report, token, onClose, onSaved }: {
             </div>
           </fieldset>
           <label htmlFor="gov-note" className="mt-3 block text-[13px] font-medium text-ink-soft">
-            Note {action === "resolved" ? "(what was done)" : report.status === "in_progress" ? "" : "(optional)"}
+            {action === "resolved" ? t("Note (what was done)") : report.status === "in_progress" ? t("Note") : t("Note (optional)")}
           </label>
           <textarea
             id="gov-note"
@@ -171,18 +173,18 @@ export function ReportDetail({ report, token, onClose, onSaved }: {
             maxLength={MAX_NOTE}
             rows={3}
             onChange={(e) => setNote(e.target.value)}
-            placeholder={action === "resolved" ? "e.g. Two street lights replaced on 24 December" : "e.g. Sent to the ward electrical team"}
+            placeholder={action === "resolved" ? t("e.g. Two street lights replaced on 24 December") : t("e.g. Sent to the ward electrical team")}
             className="mt-1 w-full resize-none rounded-xl border border-line-strong bg-paper px-3 py-2 text-[14px] outline-none placeholder:text-ink-muted focus:border-brand"
           />
-          <p className="text-[12px] text-ink-muted">Saved with your name, email and the time.</p>
-          {error && <p role="alert" className="mt-2 rounded-xl bg-danger-soft px-3 py-2 text-[13px] text-danger">{error}</p>}
+          <p className="text-[12px] text-ink-muted">{t("Saved with your name, email and the time.")}</p>
+          {error && <p role="alert" className="mt-2 rounded-xl bg-danger-soft px-3 py-2 text-[13px] text-danger">{t.known(error)}</p>}
           <button
             type="submit"
             disabled={saving}
             className="mt-3 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand text-[14px] font-semibold text-white transition-colors hover:bg-brand-strong disabled:opacity-70"
           >
             {saving && <Spinner />}
-            {saving ? "Saving…" : "Save"}
+            {saving ? t("Saving…") : t("Save")}
           </button>
         </form>
       </div>

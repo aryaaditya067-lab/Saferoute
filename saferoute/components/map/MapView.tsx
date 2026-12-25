@@ -4,6 +4,8 @@ import L from "leaflet";
 import { useEffect, useRef } from "react";
 import { config } from "@/lib/config";
 import { formatCoordinates, normalizeCoordinates } from "@/lib/geo";
+import { currentT, useT, type Translate } from "@/lib/i18n";
+import { placeAddress, placeName } from "@/lib/i18n/places";
 import { readViewport, writeViewport } from "@/lib/viewport";
 import { isBackendConfigured } from "@/services/api";
 import { categoryEmoji } from "@/services/community";
@@ -70,26 +72,34 @@ function toLatLng(c: Coordinates): L.LatLngExpression {
   return [c.lat, c.lng];
 }
 
+/** Hover text of a marker, also when it is already on the map. */
+function setTitle(marker: L.Marker, title: string) {
+  marker.options.title = title;
+  marker.getElement()?.setAttribute("title", title);
+}
+
 /** Popup for a metro station (text only; names come from OpenStreetMap). */
 function metroPopup(st: TransitStation): HTMLElement {
+  const t = currentT();
+  const today = t("today {hours}", { hours: t.known(st.hoursToday ?? "") });
   const root = document.createElement("div");
   root.className = "sr-incident-popup";
   const title = document.createElement("div");
   title.className = "sr-incident-headline";
-  title.textContent = `${st.name} metro`;
+  title.textContent = t("{name} metro", { name: st.name });
   const status = document.createElement("div");
   status.className = "sr-incident-meta";
   status.textContent =
     st.openNow === true
-      ? `Open now · today ${st.hoursToday ?? ""}`
+      ? `${t("Open now")} · ${today}`
       : st.openNow === false
-        ? `Closed now · today ${st.hoursToday ?? ""}`
-        : "Hours not listed in OpenStreetMap";
+        ? `${t("Closed now")} · ${today}`
+        : t("Hours not listed in OpenStreetMap");
   root.append(title, status);
   if (st.hoursSource) {
     const src = document.createElement("div");
     src.className = "sr-incident-note";
-    src.textContent = `Hours from ${st.hoursSource}`;
+    src.textContent = t("Hours from {source}", { source: st.hoursSource });
     root.append(src);
   }
   return root;
@@ -97,33 +107,34 @@ function metroPopup(st: TransitStation): HTMLElement {
 
 /** Popup for a police station or hospital near the walk (names come from OpenStreetMap). */
 function helpPopup(h: HelpPoint): HTMLElement {
+  const t = currentT();
   const root = document.createElement("div");
   root.className = "sr-incident-popup";
   const kind = document.createElement("div");
   kind.className = "sr-incident-kind";
   kind.style.color = h.kind === "police" ? "#1d4ed8" : "#b42318";
-  kind.textContent = h.kind === "police" ? "Police station" : "Hospital";
+  kind.textContent = h.kind === "police" ? t("Police station") : t("Hospital");
   const name = document.createElement("div");
   name.className = "sr-incident-headline";
-  name.textContent = h.name;
+  name.textContent = t.known(h.name);
   const meta = document.createElement("div");
   meta.className = "sr-incident-meta";
-  meta.textContent = h.distanceMeters < 20 ? "On the route" : `${Math.round(h.distanceMeters)} m from the route`;
+  meta.textContent = h.distanceMeters < 20 ? t("On the route") : t("{n} m from the route", { n: Math.round(h.distanceMeters) });
   root.append(kind, name, meta);
   return root;
 }
 
 /** Builds popup content with textContent only (place names come from external APIs). */
-function locationPopup(title: string, location: Location): HTMLElement {
+function locationPopup(title: string, location: Location, t: Translate): HTMLElement {
   const root = document.createElement("div");
   const label = document.createElement("div");
   label.style.cssText = "font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--color-ink-muted)";
   label.textContent = title;
   const name = document.createElement("div");
   name.style.cssText = "font-weight:600;margin-top:2px";
-  name.textContent = location.name;
+  name.textContent = placeName(location, t);
   root.append(label, name);
-  const detail = location.address ?? formatCoordinates(location);
+  const detail = placeAddress(location, t) ?? formatCoordinates(location);
   if (detail) {
     const address = document.createElement("div");
     address.style.cssText = "color:var(--color-ink-soft);margin-top:2px";
@@ -147,18 +158,18 @@ function fitRoutes(map: L.Map, routes: Route[] | null, insets: MapInsets) {
 }
 
 function communityPopup(spot: CommunitySpot, threshold: string, onConfirm?: (spot: CommunitySpot) => Promise<void>): HTMLElement {
+  const t = currentT();
   const root = document.createElement("div");
   root.className = "sr-incident-popup";
   const kind = document.createElement("div");
   kind.className = "sr-incident-kind";
   kind.style.color = "#6d28d9";
-  kind.textContent = `${categoryEmoji(spot.category)} ${spot.categoryLabel}`;
+  kind.textContent = `${categoryEmoji(spot.category)} ${t.known(spot.categoryLabel)}`;
   const meta = document.createElement("div");
   meta.className = "sr-incident-meta";
   const when = new Date(spot.latestAt);
-  meta.textContent = `Reported by ${spot.reporters} ${spot.reporters === 1 ? "person" : "people"} · latest ${
-    Number.isNaN(when.getTime()) ? spot.latestAt : when.toLocaleDateString(undefined, { day: "numeric", month: "short" })
-  }`;
+  const date = Number.isNaN(when.getTime()) ? spot.latestAt : when.toLocaleDateString(t.locale, { day: "numeric", month: "short" });
+  meta.textContent = `${t(spot.reporters === 1 ? "Reported by {n} person" : "Reported by {n} people", { n: spot.reporters })} · ${t("latest {date}", { date })}`;
   root.append(kind, meta);
   for (const n of spot.notes) {
     const q = document.createElement("blockquote");
@@ -171,12 +182,12 @@ function communityPopup(spot: CommunitySpot, threshold: string, onConfirm?: (spo
   if (spot.status === "in_progress") {
     const working = document.createElement("div");
     working.className = "sr-incident-headline";
-    working.textContent = "🛠️ Officials are working on this";
+    working.textContent = `🛠️ ${t("Officials are working on this")}`;
     root.append(working);
   }
   note.textContent = spot.confirmed
-    ? "Community report · confirmed by several people · not verified"
-    : `Community report · affects routes after ${threshold} people report it`;
+    ? t("Community report · confirmed by several people · not verified")
+    : t("Community report · affects routes after {n} people report it", { n: threshold });
   root.append(note);
   if (onConfirm) {
     // One tap adds this person's report of the same thing at the same spot.
@@ -184,13 +195,13 @@ function communityPopup(spot: CommunitySpot, threshold: string, onConfirm?: (spo
     actions.className = "sr-popup-actions";
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = "👍 Seen this too";
+    button.textContent = `👍 ${t("Seen this too")}`;
     button.addEventListener("click", () => {
       button.disabled = true;
-      button.textContent = "Adding your report…";
+      button.textContent = t("Adding your report…");
       onConfirm(spot).finally(() => {
         button.disabled = false;
-        button.textContent = "👍 Seen this too";
+        button.textContent = `👍 ${t("Seen this too")}`;
       });
     });
     actions.append(button);
@@ -212,8 +223,6 @@ class LocateControl extends L.Control {
     const container = L.DomUtil.create("div", "leaflet-bar saferoute-locate");
     const button = L.DomUtil.create("button", "", container);
     button.type = "button";
-    button.title = "Show my location";
-    button.setAttribute("aria-label", "Show my location");
     button.innerHTML = LOCATE_SVG;
     L.DomEvent.disableClickPropagation(container);
     L.DomEvent.on(button, "click", (event) => {
@@ -226,6 +235,7 @@ class LocateControl extends L.Control {
 }
 
 export default function MapView(props: MapViewProps) {
+  const t = useT();
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const routeLayerRef = useRef<L.LayerGroup | null>(null);
@@ -295,10 +305,11 @@ export default function MapView(props: MapViewProps) {
     // Right-click (desktop) or long-press (touch) drops a pin with actions.
     map.on("contextmenu", (event: L.LeafletMouseEvent) => {
       const point = normalizeCoordinates(event.latlng);
+      const t = currentT();
       const root = document.createElement("div");
       const title = document.createElement("div");
       title.style.cssText = "font-weight:600";
-      title.textContent = "Dropped pin";
+      title.textContent = t("Dropped pin");
       const coords = document.createElement("div");
       coords.style.cssText = "color:var(--color-ink-muted);font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums";
       coords.textContent = formatCoordinates(point);
@@ -318,8 +329,8 @@ export default function MapView(props: MapViewProps) {
         return button;
       };
       actions.append(
-        makeButton("pickup", "Set as pickup", "var(--color-ink)"),
-        makeButton("destination", "Set as destination", ROUTE_COLOR),
+        makeButton("pickup", t("Set as pickup"), "var(--color-ink)"),
+        makeButton("destination", t("Set as destination"), ROUTE_COLOR),
       );
       if (latest.current.onReportAt) {
         const report = document.createElement("button");
@@ -327,7 +338,7 @@ export default function MapView(props: MapViewProps) {
         const swatch = document.createElement("span");
         swatch.className = "sr-swatch";
         swatch.style.background = "#7c3aed";
-        report.append(swatch, document.createTextNode("Report a safety issue here"));
+        report.append(swatch, document.createTextNode(t("Report a safety issue here")));
         report.addEventListener("click", () => {
           map.closePopup();
           latest.current.onReportAt?.(point);
@@ -383,6 +394,21 @@ export default function MapView(props: MapViewProps) {
       locateControlRef.current = null;
     };
   }, []);
+
+  // ---- Texts Leaflet keeps itself (the rest are effects below, or popups built when they open) ----
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    map.closePopup();
+    crimeLayerRef.current?.relabel();
+    const name = (button: Element | null | undefined, text: string) => {
+      button?.setAttribute("title", text);
+      button?.setAttribute("aria-label", text);
+    };
+    name(locateControlRef.current?.button, t("Show my location"));
+    name(map.getContainer().querySelector(".leaflet-control-zoom-in"), t("Zoom in"));
+    name(map.getContainer().querySelector(".leaflet-control-zoom-out"), t("Zoom out"));
+  }, [t]);
 
   // ---- Night mode: swap tiles to NASA VIIRS night-lights imagery --------------
   useEffect(() => {
@@ -443,8 +469,6 @@ export default function MapView(props: MapViewProps) {
       marker = L.marker(toLatLng(location), {
         icon: pickupIcon,
         draggable: true,
-        title: "Pickup — drag to adjust",
-        alt: "Pickup",
         zIndexOffset: 400,
         autoPan: true,
       }).addTo(map);
@@ -454,8 +478,9 @@ export default function MapView(props: MapViewProps) {
     } else {
       marker.setLatLng(toLatLng(location));
     }
-    marker.bindPopup(locationPopup("Pickup", location));
-  }, [props.pickup]);
+    setTitle(marker, t("Pickup — drag to adjust"));
+    marker.bindPopup(locationPopup(t("Pickup"), location, t));
+  }, [props.pickup, t]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -471,8 +496,6 @@ export default function MapView(props: MapViewProps) {
       marker = L.marker(toLatLng(location), {
         icon: destinationIcon,
         draggable: true,
-        title: "Destination — drag to adjust",
-        alt: "Destination",
         zIndexOffset: 500,
         autoPan: true,
       }).addTo(map);
@@ -482,8 +505,9 @@ export default function MapView(props: MapViewProps) {
     } else {
       marker.setLatLng(toLatLng(location));
     }
-    marker.bindPopup(locationPopup("Destination", location));
-  }, [props.destination]);
+    setTitle(marker, t("Destination — drag to adjust"));
+    marker.bindPopup(locationPopup(t("Destination"), location, t));
+  }, [props.destination, t]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -537,8 +561,8 @@ export default function MapView(props: MapViewProps) {
       const marker = L.marker([spot.lat, spot.lng], {
         pane: "incidentMarkers",
         icon: communityIcon(categoryEmoji(spot.category), spot.confirmed),
-        title: `${spot.categoryLabel} · ${spot.reporters} report${spot.reporters === 1 ? "" : "s"}`,
-        alt: `Community report: ${spot.categoryLabel}`,
+        title: `${t.known(spot.categoryLabel)} · ${t(spot.reporters === 1 ? "{n} report" : "{n} reports", { n: spot.reporters })}`,
+        alt: t("Community report: {kind}", { kind: t.known(spot.categoryLabel) }),
         riseOnHover: true,
       });
       marker.bindPopup(
@@ -557,7 +581,7 @@ export default function MapView(props: MapViewProps) {
       );
       layer.addLayer(marker);
     }
-  }, [props.communitySpots, threshold]);
+  }, [props.communitySpots, threshold, t]);
 
   // ---- Metro stations (walking) ----------------------------------------------------
   const stations = props.stations;
@@ -566,11 +590,12 @@ export default function MapView(props: MapViewProps) {
     if (!layer) return;
     layer.clearLayers();
     for (const st of stations ?? []) {
-      const marker = L.marker([st.lat, st.lng], { pane: "incidentMarkers", icon: metroIcon, title: `${st.name} metro station`, alt: `${st.name} metro station` });
+      const title = t("{name} metro station", { name: st.name });
+      const marker = L.marker([st.lat, st.lng], { pane: "incidentMarkers", icon: metroIcon, title, alt: title });
       marker.bindPopup(() => metroPopup(st), { maxWidth: 260 });
       layer.addLayer(marker);
     }
-  }, [stations]);
+  }, [stations, t]);
 
   // ---- Police stations and hospitals near the selected walk -----------------------
   const helpPoints = props.helpPoints;
@@ -579,17 +604,18 @@ export default function MapView(props: MapViewProps) {
     if (!layer) return;
     layer.clearLayers();
     for (const h of helpPoints ?? []) {
-      const what = h.kind === "police" ? "Police station" : "Hospital";
+      const what = h.kind === "police" ? t("Police station") : t("Hospital");
+      const name = t.known(h.name);
       const marker = L.marker([h.lat, h.lng], {
         pane: "incidentMarkers",
         icon: h.kind === "police" ? policeIcon : hospitalIcon,
-        title: `${h.name} · ${Math.round(h.distanceMeters)} m from the route`,
-        alt: `${what}: ${h.name}`,
+        title: `${name} · ${t("{n} m from the route", { n: Math.round(h.distanceMeters) })}`,
+        alt: `${what}: ${name}`,
       });
       marker.bindPopup(() => helpPopup(h), { maxWidth: 260 });
       layer.addLayer(marker);
     }
-  }, [helpPoints]);
+  }, [helpPoints, t]);
 
   // ---- Routes ----------------------------------------------------------------
   // The selected route draws itself from A to B with a glow and a light that runs
@@ -619,7 +645,7 @@ export default function MapView(props: MapViewProps) {
         L.DomEvent.stopPropagation(event);
         latest.current.onSelectRoute(route.id);
       });
-      line.bindTooltip("Show this route", { sticky: true, direction: "top", opacity: 0.9 });
+      line.bindTooltip(() => currentT()("Show this route"), { sticky: true, direction: "top", opacity: 0.9 });
       layer.addLayer(line);
     }
 
@@ -648,7 +674,7 @@ export default function MapView(props: MapViewProps) {
           lineCap: "round",
           className: "sr-dark-stretch",
         });
-        dark.bindTooltip("Dark at night (NASA satellite)", { sticky: true, direction: "top", opacity: 0.9 });
+        dark.bindTooltip(() => currentT()("Dark at night (NASA satellite)"), { sticky: true, direction: "top", opacity: 0.9 });
         layer.addLayer(dark);
       }
       routeAnimRef.current = null;
@@ -731,7 +757,7 @@ export default function MapView(props: MapViewProps) {
       ref={containerRef}
       className="saferoute-map absolute inset-0 h-full w-full"
       role="application"
-      aria-label="Map. Right-click or long-press to drop a pin."
+      aria-label={t("Map. Right-click or long-press to drop a pin.")}
     />
   );
 }

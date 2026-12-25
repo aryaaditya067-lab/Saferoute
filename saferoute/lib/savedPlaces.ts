@@ -5,17 +5,18 @@
 
 import type { Location, SavedPlace, SavedPlaceKey, SavedPlaces } from "@/types";
 import { isValidCoordinates } from "./geo";
+import type { MessageKey } from "./i18n";
 
 const STORAGE_KEY = "saferoute.savedPlaces.v1";
 const EMPTY: SavedPlaces = Object.freeze({}) as SavedPlaces;
 
 export const SAVED_PLACE_KEYS: SavedPlaceKey[] = ["home", "work", "college"];
 
-export const SAVED_PLACE_LABELS: Record<SavedPlaceKey, string> = {
+export const SAVED_PLACE_LABELS = {
   home: "Home",
   work: "Work",
   college: "College",
-};
+} as const satisfies Record<SavedPlaceKey, MessageKey>;
 
 const listeners = new Set<() => void>();
 let cachedRaw: string | null | undefined;

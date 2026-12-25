@@ -2,8 +2,10 @@
 
 @theme {
   /* Apple's system font (SF Pro) on Apple devices; Inter, its closest open match, everywhere else.
-     SF Pro itself can't be bundled: its licence only covers Apple platforms. */
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter Variable", "Segoe UI", Roboto, ui-sans-serif, sans-serif;
+     SF Pro itself can't be bundled: its licence only covers Apple platforms.
+     Hindi and Kannada use the device's own font: Apple, then Android, then Windows. */
+  --font-indic: "Kohinoor Devanagari", "Kannada Sangam MN", "Noto Sans Devanagari", "Noto Sans Kannada", "Nirmala UI";
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter Variable", "Segoe UI", Roboto, var(--font-indic), ui-sans-serif, sans-serif;
 
   /* Neutral, Apple-style greys with the SafeRoute orange as the one accent. */
   --color-cream: #f5f5f7;
@@ -409,7 +411,28 @@ html:has(.sr-about) body {
   color: #fff;
 }
 .sr-display {
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter Variable", "Segoe UI", sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter Variable", "Segoe UI", var(--font-indic), sans-serif;
+}
+
+/* Hindi and Kannada letters are joined and carry signs above and below: no tightened letter-spacing
+   (also not the inline kind in map popups), and headlines need taller lines. */
+:is(:lang(hi), :lang(kn)) {
+  letter-spacing: normal !important;
+}
+.sr-display:is(:lang(hi), :lang(kn)) {
+  line-height: 1.3;
+}
+/* The words of the hero are longer, too, and must not be cut off by the mask. */
+.sr-hero:lang(hi) { font-size: clamp(2.4rem, 5.6vw, 4.4rem); }
+.sr-hero:lang(kn) { font-size: clamp(1.9rem, 4.4vw, 3.5rem); }
+.sr-hero:is(:lang(hi), :lang(kn)) .sr-mask {
+  padding-block: 0.2em;
+  margin-block: -0.2em;
+}
+
+/* The page is prerendered in English; it shows once the chosen language is in (LanguageSync). */
+html[data-translating] body {
+  visibility: hidden;
 }
 
 /* Hero lines rise in on load, one after another (--d sets the delay). Opacity and
@@ -650,6 +673,8 @@ html:has(.sr-about) body {
 .saferoute-map .leaflet-bottom.leaflet-right .leaflet-control { transition: opacity 160ms ease; }
 .saferoute-map:has(.sr-crime-popup) .sr-crime-legend { opacity: 0; pointer-events: none; }
 @media (max-width: 767px) {
+  /* Stay clear of the SOS button on the same line. */
+  .sr-crime-legend { max-width: calc(100vw - 192px); }
   .saferoute-map:has(.sr-crime-popup) .leaflet-bottom.leaflet-right .leaflet-control { opacity: 0; pointer-events: none; }
 }
 .sr-crime-legend__title { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 12.5px; }

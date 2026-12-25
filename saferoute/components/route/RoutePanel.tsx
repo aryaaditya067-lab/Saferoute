@@ -4,6 +4,7 @@ import { ChevronDown, CircleAlert, RotateCw, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Spinner } from "@/components/ui/Spinner";
 import { formatArrival, formatDistance, formatDuration } from "@/lib/format";
+import { useT, type MessageKey } from "@/lib/i18n";
 import { RouteBadges } from "./RouteBadges";
 import { MetroCard } from "./MetroCard";
 import { RouteSafetyFacts } from "./RouteSafetyFacts";
@@ -26,14 +27,15 @@ interface RoutePanelProps {
 type RouteItem = RouteResponse["routes"][number];
 
 const SLOTS: RouteLabel[] = ["fastest", "balanced", "safest"];
-const SLOT_NAMES: Record<RouteLabel, string> = { fastest: "Fastest", balanced: "Balanced", safest: "Safest" };
-const SAME_ROUTE_REASON: Record<RouteLabel, string> = {
-  fastest: "",
-  balanced: "it is also the best mix of time and risk on this trip.",
-  safest: "it is also the lowest-risk road on this trip.",
-};
+const SLOT_NAMES = { fastest: "Fastest", balanced: "Balanced", safest: "Safest" } as const;
+/** Fastest is the first card, so it never repeats another one. */
+const SAME_ROUTE_NOTES = {
+  balanced: "Same route as {name}: it is also the best mix of time and risk on this trip.",
+  safest: "Same route as {name}: it is also the lowest-risk road on this trip.",
+} as const;
 
 export function RoutePanel({ state, selectedRouteId, onSelect, onRetry, onClear }: RoutePanelProps) {
+  const t = useT();
   // The card last tapped, for this result only (two cards can show the same route).
   const [tapped, setTapped] = useState<{ at: string; slot: RouteLabel } | null>(null);
 
@@ -45,13 +47,13 @@ export function RoutePanel({ state, selectedRouteId, onSelect, onRetry, onClear 
     return (
       <div role="alert" className="flex items-start gap-2.5 rounded-xl bg-danger-soft px-3.5 py-3 text-sm">
         <CircleAlert className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden="true" />
-        <p className="flex-1 text-ink">{state.message}</p>
+        <p className="flex-1 text-ink">{t.known(state.message)}</p>
         <button
           type="button"
           onClick={onRetry}
           className="-my-1 inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 font-medium text-danger hover:bg-paper/70"
         >
-          <RotateCw className="size-3.5" aria-hidden="true" /> Retry
+          <RotateCw className="size-3.5" aria-hidden="true" /> {t("Retry")}
         </button>
       </div>
     );
@@ -84,14 +86,14 @@ export function RoutePanel({ state, selectedRouteId, onSelect, onRetry, onClear 
     <section aria-labelledby="routes-heading" className="animate-fade-in">
       <div className="mb-2.5 flex items-center justify-between">
         <h2 id="routes-heading" className="text-[13px] font-semibold text-ink-muted">
-          {routes.length === 1 ? "Route" : `${routes.length} routes`}
+          {routes.length === 1 ? t("Route") : t("{n} routes", { n: routes.length })}
         </h2>
         <button
           type="button"
           onClick={onClear}
           className="-mr-1.5 inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-xs font-medium text-ink-soft hover:bg-cream-deep hover:text-ink"
         >
-          <X className="size-3.5" aria-hidden="true" /> Clear
+          <X className="size-3.5" aria-hidden="true" /> {t("Clear")}
         </button>
       </div>
 
@@ -99,7 +101,7 @@ export function RoutePanel({ state, selectedRouteId, onSelect, onRetry, onClear 
 
       {ranked ? (
         <>
-          <ul className="sr-stagger flex flex-col gap-2.5" role="radiogroup" aria-label="Fastest, Balanced and Safest routes">
+          <ul className="sr-stagger flex flex-col gap-2.5" role="radiogroup" aria-label={t("Fastest, Balanced and Safest routes")}>
             {slots.map(({ slot, route }, i) => {
               const sameAs = slots.slice(0, i).find((s) => s.route.id === route.id)?.slot;
               return (
@@ -110,7 +112,7 @@ export function RoutePanel({ state, selectedRouteId, onSelect, onRetry, onClear 
                     badge={<RouteBadges labels={[slot]} />}
                     selected={highlighted === slot}
                     compact={sameAs !== undefined}
-                    note={sameAs ? `Same route as ${SLOT_NAMES[sameAs]}: ${SAME_ROUTE_REASON[slot]}` : null}
+                    note={sameAs && slot !== "fastest" ? t(SAME_ROUTE_NOTES[slot], { name: t(SLOT_NAMES[sameAs]) }) : null}
                     onClick={() => {
                       setTapped({ at: computedAt, slot });
                       onSelect(route.id);
@@ -123,10 +125,10 @@ export function RoutePanel({ state, selectedRouteId, onSelect, onRetry, onClear 
           {others.length > 0 && (
             <details className="group mt-2.5">
               <summary className="flex cursor-pointer list-none items-center justify-between rounded-xl px-3.5 py-2.5 text-[13px] font-medium text-ink-soft shadow-[0_0_0_1px_rgb(0_0_0/0.07)] [&::-webkit-details-marker]:hidden">
-                More routes ({others.length})
+                {t("More routes")} ({others.length})
                 <ChevronDown className="size-4 text-ink-muted transition-transform duration-200 group-open:rotate-180" aria-hidden="true" />
               </summary>
-              <ul className="mt-2.5 flex flex-col gap-2.5" role="radiogroup" aria-label="More routes">
+              <ul className="mt-2.5 flex flex-col gap-2.5" role="radiogroup" aria-label={t("More routes")}>
                 {others.map((route) => (
                   <li key={route.id}>
                     <RouteCard {...cardProps} route={route} selected={route.id === selectedId} onClick={() => onSelect(route.id)} />
@@ -137,12 +139,12 @@ export function RoutePanel({ state, selectedRouteId, onSelect, onRetry, onClear 
           )}
         </>
       ) : (
-        <ul className="sr-stagger flex flex-col gap-2.5" role="radiogroup" aria-label="Available routes">
+        <ul className="sr-stagger flex flex-col gap-2.5" role="radiogroup" aria-label={t("Available routes")}>
           {routes.map((route) => {
             // Without backend ranking, only label what the provider's numbers show.
             const tags: string[] = [];
-            if (routes.length > 1 && route.durationSeconds === fastestDuration) tags.push("Fastest");
-            if (routes.length > 1 && route.distanceMeters === shortestDistance && route.durationSeconds !== fastestDuration) tags.push("Shortest");
+            if (routes.length > 1 && route.durationSeconds === fastestDuration) tags.push(t("Fastest"));
+            if (routes.length > 1 && route.distanceMeters === shortestDistance && route.durationSeconds !== fastestDuration) tags.push(t("Shortest"));
             return (
               <li key={route.id}>
                 <RouteCard {...cardProps} route={route} tags={tags} selected={route.id === selectedId} onClick={() => onSelect(route.id)} />
@@ -155,62 +157,60 @@ export function RoutePanel({ state, selectedRouteId, onSelect, onRetry, onClear 
       {method && (
         <details className="group mt-3 rounded-xl px-3.5 py-2.5 text-[12px] leading-relaxed text-ink-soft shadow-[0_0_0_1px_rgb(0_0_0/0.07)]">
           <summary className="flex cursor-pointer list-none items-center justify-between text-[13px] font-medium text-ink [&::-webkit-details-marker]:hidden">
-            How is “Safest” chosen?
+            {t("How is “Safest” chosen?")}
             <ChevronDown className="size-4 text-ink-muted transition-transform duration-200 group-open:rotate-180" aria-hidden="true" />
           </summary>
           <p className="mt-1.5">
             {method.factorsUsed.length > 0
-              ? `Routes are compared on: ${method.factorsUsed
-                  .map((f) => `${FACTOR_NAMES[f]} (${Math.round(((method.weights[f] ?? 0) / totalWeight(method.weights)) * 100)}%)`)
-                  .join(", ")}.`
-              : "No safety data was available for these routes, so only the fastest is marked."}
+              ? t("Routes are compared on: {factors}.", {
+                  factors: method.factorsUsed
+                    .map((f) => `${t(FACTOR_NAMES[f])} (${Math.round(((method.weights[f] ?? 0) / totalWeight(method.weights)) * 100)}%)`)
+                    .join(", "),
+                })
+              : t("No safety data was available for these routes, so only the fastest is marked.")}
           </p>
           {ranked && (
             <p className="mt-1">
-              Safest is the route with the lowest measured risk, Balanced the best mix of time and risk. When the fastest road
-              is also the safest, the cards say so instead of calling a riskier road “Safest”.
+              {t("Safest is the route with the lowest measured risk, Balanced the best mix of time and risk. When the fastest road is also the safest, the cards say so instead of calling a riskier road “Safest”.")}
             </p>
           )}
-          <p className="mt-1">{method.crimeDataNote}</p>
+          <p className="mt-1">{t.known(method.crimeDataNote)}</p>
           {method.crimeDataAvailable && (
             <p className="mt-1">
-              Crime reports from the last {method.incidentWindowDays} days; recent ones and ones closer to the route count more.
+              {t("Crime reports from the last {n} days; recent ones and ones closer to the route count more.", { n: method.incidentWindowDays })}
             </p>
           )}
           {method.factorsUsed.includes("community") && (
             <p className="mt-1">
-              Community: spots app users report count once several different people report the same spot; citizens&apos;
-              complaints to BBMP (Sahaaya / Namma Bengaluru) about broken street lights, stray dogs and footpaths in the
-              last 12 months count across the city.
+              {t("Community: spots app users report count once several different people report the same spot; citizens' complaints to BBMP (Sahaaya / Namma Bengaluru) about broken street lights, stray dogs and footpaths in the last 12 months count across the city.")}
             </p>
           )}
           {state.response.mode !== "driving" && (
             <p className="mt-1">
-              {state.response.mode === "walking" ? "On foot" : "By bike"}, darkness and quiet streets count for more, and
-              SafeRoute also tries routes through the brightest areas between start and end.
+              {state.response.mode === "walking"
+                ? t("On foot, darkness and quiet streets count for more, and SafeRoute also tries routes through the brightest areas between start and end.")
+                : t("By bike, darkness and quiet streets count for more, and SafeRoute also tries routes through the brightest areas between start and end.")}
             </p>
           )}
           {method.factorsUsed.includes("nightLight") && (
             <p className="mt-1">
-              Night-time brightness comes from NASA Black Marble yearly satellite images (~500 m squares). “Darkest
-              areas” are the darkest third of the city.
+              {t("Night-time brightness comes from NASA Black Marble yearly satellite images (~500 m squares). “Darkest areas” are the darkest third of the city.")}
             </p>
           )}
           <p className="mt-1">
-            Roads, lighting, shops, police stations and hospitals come from OpenStreetMap and may be incomplete. A factor
-            without enough data is left out rather than guessed.
+            {t("Roads, lighting, shops, police stations and hospitals come from OpenStreetMap and may be incomplete. A factor without enough data is left out rather than guessed.")}
           </p>
         </details>
       )}
 
       <p className="mt-3 px-0.5 text-[12px] leading-relaxed text-ink-muted">
-        Estimated times without live traffic · {provider}
+        {t("Estimated times without live traffic")} · {provider}
       </p>
     </section>
   );
 }
 
-const FACTOR_NAMES: Record<SafetyFactor, string> = {
+const FACTOR_NAMES = {
   crime: "reported crimes",
   community: "community reports & BBMP complaints",
   nightLight: "night-time darkness, NASA",
@@ -219,7 +219,7 @@ const FACTOR_NAMES: Record<SafetyFactor, string> = {
   activity: "shops & activity nearby",
   police: "distance from police",
   hospital: "distance from hospitals",
-};
+} as const satisfies Record<SafetyFactor, MessageKey>;
 
 function totalWeight(weights: Partial<Record<SafetyFactor, number>>): number {
   const sum = Object.values(weights).reduce((a, b) => a + (b ?? 0), 0);
@@ -240,6 +240,7 @@ interface RouteCardProps {
 }
 
 function RouteCard({ route, selected, onClick, computedDate, method, badge, tags = [], compact = false, note }: RouteCardProps) {
+  const t = useT();
   return (
     <div
       className={`rounded-[18px] bg-paper transition-[box-shadow,transform] duration-200 ${
@@ -256,9 +257,9 @@ function RouteCard({ route, selected, onClick, computedDate, method, badge, tags
               <span
                 className={`leading-none font-semibold tracking-tight text-ink tabular-nums ${compact ? "text-[17px]" : "text-[22px]"}`}
               >
-                {formatDuration(route.durationSeconds)}
+                {formatDuration(route.durationSeconds, t)}
               </span>
-              <span className="text-[14px] text-ink-muted tabular-nums">{formatDistance(route.distanceMeters)}</span>
+              <span className="text-[14px] text-ink-muted tabular-nums">{formatDistance(route.distanceMeters, t)}</span>
             </span>
           </span>
           <span className="flex shrink-0 items-center gap-2">
@@ -277,7 +278,9 @@ function RouteCard({ route, selected, onClick, computedDate, method, badge, tags
         {!compact && (
           <>
             <span className="mt-1.5 block truncate text-[13px] text-ink-muted">
-              {route.summary ? `via ${route.summary}` : `Arrive around ${formatArrival(route.durationSeconds, computedDate)}`}
+              {route.summary
+                ? t("via {road}", { road: t.known(route.summary) })
+                : t("Arrive around {time}", { time: formatArrival(route.durationSeconds, computedDate, t) })}
             </span>
             {route.safety && <QuickFacts safety={route.safety} />}
           </>
@@ -290,6 +293,7 @@ function RouteCard({ route, selected, onClick, computedDate, method, badge, tags
 
 /** Loading state: placeholder cards; after a few seconds it explains why long trips take a while. */
 function LoadingRoutes() {
+  const t = useT();
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     const timer = window.setTimeout(() => setSlow(true), 6000);
@@ -298,7 +302,7 @@ function LoadingRoutes() {
   return (
     <div role="status" className="animate-fade-in">
       <p className="mb-2.5 flex items-center gap-2 text-[13px] font-medium text-ink-soft">
-        <Spinner className="size-3.5" /> Finding routes and checking safety along them…
+        <Spinner className="size-3.5" /> {t("Finding routes and checking safety along them…")}
       </p>
       <div className="flex flex-col gap-2.5" aria-hidden="true">
         {[0, 1, 2].map((i) => (
@@ -311,7 +315,7 @@ function LoadingRoutes() {
       </div>
       {slow && (
         <p className="mt-2.5 text-[12px] leading-relaxed text-ink-muted">
-          Long trips take longer: every route is checked against crime reports and street data. This can take up to 40 seconds.
+          {t("Long trips take longer: every route is checked against crime reports and street data. This can take up to 40 seconds.")}
         </p>
       )}
     </div>
@@ -320,15 +324,20 @@ function LoadingRoutes() {
 
 /** Two or three headline facts, so routes can be compared without opening each one. */
 function QuickFacts({ safety }: { safety: RouteSafety }) {
+  const t = useT();
   const chips: Array<{ text: string; tone: "good" | "warn" | "neutral" }> = [];
   if (safety.crime.available) {
     const n = safety.crime.incidentCount;
-    chips.push(n === 0 ? { text: "No reported crime", tone: "good" } : { text: `${n} reported area${n === 1 ? "" : "s"}`, tone: "warn" });
+    chips.push(
+      n === 0
+        ? { text: t("No reported crime"), tone: "good" }
+        : { text: t(n === 1 ? "{n} reported area" : "{n} reported areas", { n }), tone: "warn" },
+    );
   }
   if (safety.lighting.available && safety.lighting.unknownFraction < 0.8) {
-    chips.push({ text: `${Math.round(safety.lighting.litFraction * 100)}% lit`, tone: safety.lighting.unlitFraction > 0.3 ? "warn" : "neutral" });
+    chips.push({ text: t("{percent}% lit", { percent: Math.round(safety.lighting.litFraction * 100) }), tone: safety.lighting.unlitFraction > 0.3 ? "warn" : "neutral" });
   }
-  if (safety.police.available) chips.push({ text: `Police near ${Math.round(safety.police.coverageFraction * 100)}%`, tone: "neutral" });
+  if (safety.police.available) chips.push({ text: t("Police near {percent}%", { percent: Math.round(safety.police.coverageFraction * 100) }), tone: "neutral" });
   if (!chips.length) return null;
   const tone = { good: "bg-safe-soft text-safe", warn: "bg-danger-soft text-danger", neutral: "bg-[#f2f2f4] text-ink-soft" };
   return (

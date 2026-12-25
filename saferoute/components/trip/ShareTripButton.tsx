@@ -3,6 +3,9 @@
 import { Check, Copy, ExternalLink, MessageCircle, Phone, Share2, X } from "lucide-react";
 import { useCallback, useState } from "react";
 import { createPortal } from "react-dom";
+import { formatDistance } from "@/lib/format";
+import { useT, type Translate } from "@/lib/i18n";
+import { placeAddress, placeName } from "@/lib/i18n/places";
 import { buildTripUrl } from "@/lib/tripLink";
 import type { Location, Route, TravelMode } from "@/types";
 
@@ -13,38 +16,42 @@ interface ShareTripProps {
   mode: TravelMode;
 }
 
-function buildShareText(pickup: Location | null, destination: Location | null, route: Route | undefined): string {
-  const parts: string[] = ["I'm using SafeRoute!"];
-  if (pickup) parts.push(`From: ${pickup.name}${pickup.address ? ` (${pickup.address})` : ""}`);
-  if (destination) parts.push(`To: ${destination.name}${destination.address ? ` (${destination.address})` : ""}`);
+function routeMinutes(route: Route, t: Translate): string {
+  return `~${t("{n} min", { n: Math.round(route.durationSeconds / 60) })}`;
+}
+
+function buildShareText(pickup: Location | null, destination: Location | null, route: Route | undefined, t: Translate): string {
+  const place = (location: Location) => placeName(location, t) + (location.address ? ` (${placeAddress(location, t)})` : "");
+  const parts: string[] = [t("I'm using SafeRoute!")];
+  if (pickup) parts.push(`${t("From")}: ${place(pickup)}`);
+  if (destination) parts.push(`${t("To")}: ${place(destination)}`);
   if (route) {
-    const km = (route.distanceMeters / 1000).toFixed(1);
-    const mins = Math.round(route.durationSeconds / 60);
-    parts.push(`Distance: ${km} km, ~${mins} min`);
-    if (route.labels?.includes("safest")) parts.push("Taking the safest route.");
+    parts.push(`${t("Distance")}: ${formatDistance(route.distanceMeters, t)}, ${routeMinutes(route, t)}`);
+    if (route.labels?.includes("safest")) parts.push(t("Taking the safest route."));
   }
-  parts.push("\nTrack my trip on SafeRoute.");
+  parts.push(`\n${t("Track my trip on SafeRoute.")}`);
   return parts.join("\n");
 }
 
 export function ShareTripButton({ pickup, destination, selectedRoute, mode }: ShareTripProps) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const hasTrip = pickup && destination;
 
-  const shareText = buildShareText(pickup, destination, selectedRoute);
+  const shareText = buildShareText(pickup, destination, selectedRoute, t);
   const shareUrl = typeof window !== "undefined" && hasTrip ? buildTripUrl(window.location.origin, { pickup, destination, mode }) : "";
 
   const handleNativeShare = useCallback(async () => {
     if (!navigator.share) return;
     try {
-      await navigator.share({ title: "My SafeRoute Trip", text: shareText, url: shareUrl });
+      await navigator.share({ title: t("My SafeRoute Trip"), text: shareText, url: shareUrl });
       setOpen(false);
     } catch {
       // User cancelled.
     }
-  }, [shareText, shareUrl]);
+  }, [shareText, shareUrl, t]);
 
   const handleCopy = useCallback(async () => {
     try {
@@ -78,7 +85,7 @@ export function ShareTripButton({ pickup, destination, selectedRoute, mode }: Sh
         className="inline-flex items-center gap-2 rounded-2xl border border-line bg-paper px-4 py-2.5 text-[13px] font-semibold text-ink shadow-control transition-colors hover:bg-cream"
       >
         <Share2 className="size-4 text-brand" />
-        Share trip
+        {t("Share trip")}
       </button>
 
       {/* Portal: the button's floating wrapper is animated/translated, which would trap a fixed overlay inside it. */}
@@ -91,13 +98,13 @@ export function ShareTripButton({ pickup, destination, selectedRoute, mode }: Sh
                 <div className="flex size-9 items-center justify-center rounded-full bg-brand/10">
                   <Share2 className="size-4.5 text-brand" />
                 </div>
-                <h2 className="text-lg font-bold text-ink">Share your trip</h2>
+                <h2 className="text-lg font-bold text-ink">{t("Share your trip")}</h2>
               </div>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
                 className="flex size-8 items-center justify-center rounded-full hover:bg-cream"
-                aria-label="Close"
+                aria-label={t("Close")}
               >
                 <X className="size-5 text-ink-muted" />
               </button>
@@ -113,26 +120,26 @@ export function ShareTripButton({ pickup, destination, selectedRoute, mode }: Sh
                 </div>
                 <div className="flex-1 min-w-0 space-y-2.5">
                   <div>
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">From</p>
-                    <p className="truncate text-[13px] font-medium text-ink">{pickup?.name ?? "—"}</p>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">{t("From")}</p>
+                    <p className="truncate text-[13px] font-medium text-ink">{placeName(pickup, t)}</p>
                   </div>
                   <div>
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">To</p>
-                    <p className="truncate text-[13px] font-medium text-ink">{destination?.name ?? "—"}</p>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">{t("To")}</p>
+                    <p className="truncate text-[13px] font-medium text-ink">{placeName(destination, t)}</p>
                   </div>
                 </div>
               </div>
               {selectedRoute && (
                 <div className="mt-3 flex items-center gap-2 border-t border-line pt-3">
                   <span className="rounded-lg bg-paper px-2 py-1 text-[12px] font-medium text-ink-soft shadow-[0_1px_2px_rgb(0_0_0/0.05)]">
-                    {(selectedRoute.distanceMeters / 1000).toFixed(1)} km
+                    {formatDistance(selectedRoute.distanceMeters, t)}
                   </span>
                   <span className="rounded-lg bg-paper px-2 py-1 text-[12px] font-medium text-ink-soft shadow-[0_1px_2px_rgb(0_0_0/0.05)]">
-                    ~{Math.round(selectedRoute.durationSeconds / 60)} min
+                    {routeMinutes(selectedRoute, t)}
                   </span>
                   {selectedRoute.labels?.includes("safest") && (
                     <span className="rounded-lg bg-safe-soft px-2 py-1 text-[12px] font-semibold text-safe">
-                      Safest
+                      {t("Safest")}
                     </span>
                   )}
                 </div>
@@ -155,14 +162,14 @@ export function ShareTripButton({ pickup, destination, selectedRoute, mode }: Sh
               />
               <ShareIcon
                 bg={copied ? "bg-safe" : "bg-ink-soft"}
-                label={copied ? "Copied!" : "Copy"}
+                label={copied ? t("Copied!") : t("Copy")}
                 onClick={handleCopy}
                 icon={copied ? <Check className="size-5 text-white" strokeWidth={2.5} /> : <Copy className="size-5 text-white" strokeWidth={2.2} />}
               />
               {typeof navigator !== "undefined" && "share" in navigator && (
                 <ShareIcon
                   bg="bg-brand"
-                  label="More"
+                  label={t("More")}
                   onClick={handleNativeShare}
                   icon={<ExternalLink className="size-5 text-white" strokeWidth={2.2} />}
                 />
@@ -178,7 +185,7 @@ export function ShareTripButton({ pickup, destination, selectedRoute, mode }: Sh
               <Copy className="size-3.5 shrink-0 text-ink-muted" />
               <span className="flex-1 truncate text-left text-[12px] text-ink-soft">{shareUrl}</span>
               <span className="shrink-0 text-[11px] font-semibold text-brand">
-                {copied ? "Copied!" : "Copy"}
+                {copied ? t("Copied!") : t("Copy")}
               </span>
             </button>
           </div>

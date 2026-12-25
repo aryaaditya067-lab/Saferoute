@@ -3,8 +3,10 @@
 import { LogOut, Map as MapIcon, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
+import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
 import { LogoMark } from "@/components/ui/Logo";
 import { Spinner } from "@/components/ui/Spinner";
+import { useT } from "@/lib/i18n";
 import { fetchGovComplaints, fetchGovDashboard, fetchGovReports } from "@/services/gov";
 import type { GovPeriod, GovReport } from "@/types";
 import { ComplaintsTab } from "./ComplaintsTab";
@@ -24,6 +26,7 @@ export function GovPortal({ officer, token, onSignOut }: {
   token: string;
   onSignOut: () => void;
 }) {
+  const t = useT();
   const [tab, setTab] = useState<Tab>("overview");
   const [period, setPeriod] = useState<GovPeriod>("13w");
   const [news, setNews] = useState<NewsFilter>(ALL_NEWS);
@@ -52,15 +55,15 @@ export function GovPortal({ officer, token, onSignOut }: {
   }
 
   const tabs: Array<{ id: Tab; label: string; badge?: number }> = [
-    { id: "overview", label: "Overview" },
-    { id: "reports", label: "Citizen reports", badge: waiting },
-    { id: "news", label: "Crime news" },
-    { id: "complaints", label: "BBMP complaints" },
+    { id: "overview", label: t("Overview") },
+    { id: "reports", label: t("Citizen reports"), badge: waiting },
+    { id: "news", label: t("Crime news") },
+    { id: "complaints", label: t("BBMP complaints") },
   ];
 
   const periodRow = (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <div role="group" aria-label="Period" className="flex gap-1 rounded-xl bg-cream-deep/70 p-1">
+      <div role="group" aria-label={t("Period")} className="flex gap-1 rounded-xl bg-cream-deep/70 p-1">
         {PERIODS.map((p) => (
           <button
             key={p.id}
@@ -69,19 +72,19 @@ export function GovPortal({ officer, token, onSignOut }: {
             onClick={() => setPeriod(p.id)}
             className={`h-8 rounded-lg px-3 text-[13px] font-medium ${period === p.id ? "bg-paper text-ink shadow-[0_1px_2px_rgb(0_0_0/0.1)]" : "text-ink-soft hover:text-ink"}`}
           >
-            {p.label}
+            {t(p.label)}
           </button>
         ))}
       </div>
       {dashboard.data?.lastUpdatedAt && (
-        <span className="text-[12.5px] text-ink-muted">News last checked {formatTime(dashboard.data.lastUpdatedAt)}</span>
+        <span className="text-[12.5px] text-ink-muted">{t("News last checked {time}", { time: formatTime(dashboard.data.lastUpdatedAt, t) })}</span>
       )}
     </div>
   );
 
   const historyNote = dashboard.data?.historyLoading && (
     <p className="rounded-xl bg-brand-soft px-3.5 py-2.5 text-[13px] text-[#7a3706]">
-      Older crime news is still being loaded, so earlier weeks and months will show more crimes later. Don&apos;t read a rise into this chart yet.
+      {t("Older crime news is still being loaded, so earlier weeks and months will show more crimes later. Don't read a rise into this chart yet.")}
     </p>
   );
 
@@ -91,40 +94,41 @@ export function GovPortal({ officer, token, onSignOut }: {
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-2.5 px-4 sm:px-6">
           <LogoMark size={28} />
           <h1 className="text-[15px] leading-tight font-semibold tracking-tight sm:text-[16px]">
-            <span className="max-sm:hidden">SafeRoute </span>Government Portal
+            <span className="max-sm:hidden">SafeRoute </span>{t("Government Portal")}
           </h1>
           <div className="ml-auto flex items-center gap-1 text-[13px]">
             <span className="mr-1.5 hidden text-right leading-tight md:block">
               <span className="block font-medium">{officer.name}</span>
               <span className="block text-[12px] text-ink-muted">{officer.email}</span>
             </span>
-            <HeaderButton label="Refresh" onClick={() => setRound((n) => n + 1)}>
+            <LanguageSwitcher compact className="h-9 min-w-9 rounded-lg font-medium text-ink-soft hover:bg-cream-deep hover:text-ink md:px-2" />
+            <HeaderButton label={t("Refresh")} onClick={() => setRound((n) => n + 1)}>
               <RefreshCw className={`size-4 ${refreshing ? "animate-spin motion-reduce:animate-none" : ""}`} aria-hidden="true" />
             </HeaderButton>
-            <Link href="/app" title="Public map" aria-label="Public map" className="inline-flex size-9 items-center justify-center rounded-lg text-ink-soft hover:bg-cream-deep hover:text-ink">
+            <Link href="/app" title={t("Public map")} aria-label={t("Public map")} className="inline-flex size-9 items-center justify-center rounded-lg text-ink-soft hover:bg-cream-deep hover:text-ink">
               <MapIcon className="size-4" aria-hidden="true" />
             </Link>
-            <HeaderButton label="Sign out" onClick={onSignOut}>
+            <HeaderButton label={t("Sign out")} onClick={onSignOut}>
               <LogOut className="size-4" aria-hidden="true" />
             </HeaderButton>
           </div>
         </div>
-        <nav aria-label="Portal" className="mx-auto [scrollbar-width:none] flex max-w-6xl gap-1 overflow-x-auto px-2 sm:px-4">
-          {tabs.map((t) => (
+        <nav aria-label={t("Portal")} className="mx-auto [scrollbar-width:none] flex max-w-6xl gap-1 overflow-x-auto px-2 sm:px-4">
+          {tabs.map((item) => (
             <button
-              key={t.id}
+              key={item.id}
               type="button"
-              aria-current={tab === t.id ? "page" : undefined}
-              onClick={() => show(t.id)}
+              aria-current={tab === item.id ? "page" : undefined}
+              onClick={() => show(item.id)}
               className={`flex h-11 shrink-0 items-center gap-1.5 border-b-2 px-2.5 text-[14px] font-medium outline-offset-[-3px] ${
-                tab === t.id ? "border-brand text-ink" : "border-transparent text-ink-muted hover:text-ink"
+                tab === item.id ? "border-brand text-ink" : "border-transparent text-ink-muted hover:text-ink"
               }`}
             >
-              {t.label}
-              {!!t.badge && (
+              {item.label}
+              {!!item.badge && (
                 <span className="rounded-full bg-brand-soft px-1.5 text-[12px] font-semibold text-[#9a4508] tabular-nums">
-                  {t.badge}
-                  <span className="sr-only"> new</span>
+                  {item.badge}
+                  <span className="sr-only"> {t("new")}</span>
                 </span>
               )}
             </button>
@@ -139,7 +143,7 @@ export function GovPortal({ officer, token, onSignOut }: {
               <ReportsSummary reports={allReports} onOpen={setOpenId} onShowAll={() => show("reports")} />
             </Loaded>
             <section aria-labelledby="gov-crime" className="flex flex-col gap-3">
-              <h2 id="gov-crime" className="text-[19px] font-semibold tracking-tight">Crime in the news</h2>
+              <h2 id="gov-crime" className="text-[19px] font-semibold tracking-tight">{t("Crime in the news")}</h2>
               {periodRow}
               {historyNote}
               <Loaded state={dashboard} onRetry={() => setRound((n) => n + 1)}>
@@ -213,14 +217,15 @@ function Loaded({ state, onRetry, children }: {
   onRetry?: () => void;
   children: ReactNode;
 }) {
+  const t = useT();
   const loaded = state.data !== undefined;
   return (
     <div aria-busy={state.loading}>
       {state.error && !state.loading && (
         <div role="alert" className="mb-3 flex flex-wrap items-center gap-3 rounded-xl bg-danger-soft px-3.5 py-2.5 text-[13px] text-danger">
-          {state.error}
+          {t.known(state.error)}
           {onRetry && (
-            <button type="button" onClick={onRetry} className="font-semibold underline underline-offset-2">Try again</button>
+            <button type="button" onClick={onRetry} className="font-semibold underline underline-offset-2">{t("Try again")}</button>
           )}
         </div>
       )}
@@ -229,7 +234,7 @@ function Loaded({ state, onRetry, children }: {
       ) : (
         state.loading && (
           <div className="flex items-center justify-center gap-2 py-16 text-[14px] text-ink-muted">
-            <Spinner /> Loading…
+            <Spinner /> {t("Loading…")}
           </div>
         )
       )}

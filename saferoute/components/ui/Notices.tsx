@@ -2,6 +2,7 @@
 
 import { CircleAlert, CircleCheck, Info, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useT } from "@/lib/i18n";
 
 export type NoticeTone = "error" | "info" | "success";
 
@@ -47,6 +48,7 @@ const TONE_STYLES: Record<NoticeTone, { icon: ReactNode; className: string }> = 
 };
 
 export function NoticeToast({ notice, onDismiss }: { notice: Notice; onDismiss: (id: number) => void }) {
+  const t = useT();
   const style = TONE_STYLES[notice.tone];
   return (
     <div
@@ -58,7 +60,7 @@ export function NoticeToast({ notice, onDismiss }: { notice: Notice; onDismiss: 
       <button
         type="button"
         onClick={() => onDismiss(notice.id)}
-        aria-label="Dismiss"
+        aria-label={t("Dismiss")}
         className="-my-0.5 inline-flex size-7 items-center justify-center rounded-lg text-ink-muted hover:bg-cream hover:text-ink"
       >
         <X className="size-4" aria-hidden="true" />

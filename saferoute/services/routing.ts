@@ -16,6 +16,7 @@ import { config } from "@/lib/config";
 import { AppError } from "@/lib/errors";
 import { haversineMeters, isValidCoordinates } from "@/lib/geo";
 import { fetchJson } from "@/lib/http";
+import type { MessageKey } from "@/lib/i18n";
 import { createCache, createRequestGate } from "@/lib/requestGate";
 import type { Coordinates, Route, RouteRequest, RouteResponse, TravelMode } from "@/types";
 import { API_ENDPOINTS, apiPost, isBackendConfigured } from "./api";
@@ -185,8 +186,8 @@ export async function getRoutes(
   return response;
 }
 
-export const TRAVEL_MODES: Array<{ id: TravelMode; label: string }> = [
+export const TRAVEL_MODES = [
   { id: "driving", label: "Drive" },
   { id: "cycling", label: "Bike" },
   { id: "walking", label: "Walk" },
-];
+] as const satisfies Array<{ id: TravelMode; label: MessageKey }>;

@@ -5,14 +5,17 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import { CityBackdrop } from "@/components/site/CityBackdrop";
+import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
 import { LogoMark } from "@/components/ui/Logo";
-import { homeFor, useAuth, type UserRole } from "@/lib/auth";
+import { GUEST, homeFor, useAuth, type UserRole } from "@/lib/auth";
+import { useT } from "@/lib/i18n";
 import { describeGovError, govLogin } from "@/services/gov";
 
 const noSubscription = () => () => {};
 const roleInUrl = (): UserRole => (new URLSearchParams(window.location.search).get("role") === "government" ? "government" : "user");
 
 export default function LoginPage() {
+  const t = useT();
   const { user, ready, login } = useAuth();
   const router = useRouter();
 
@@ -71,12 +74,12 @@ export default function LoginPage() {
             <LogoMark size={28} />
             <span className="text-[17px] font-semibold tracking-tight">SafeRoute</span>
           </Link>
-          <Link
-            href="/"
-            className="text-[14px] font-medium text-ink-soft transition-colors hover:text-brand"
-          >
-            About
-          </Link>
+          <div className="flex items-center gap-4 text-[14px] font-medium text-ink-soft">
+            <LanguageSwitcher className="h-9 min-w-9 rounded-full transition-colors hover:text-brand" />
+            <Link href="/" className="transition-colors hover:text-brand">
+              {t("About")}
+            </Link>
+          </div>
         </nav>
       </header>
 
@@ -91,7 +94,7 @@ export default function LoginPage() {
                 <span className="sr-display text-[22px] font-semibold tracking-tight text-ink">SafeRoute</span>
               </div>
               <p className="sr-intro text-[14px] text-ink-muted" style={{ "--d": "180ms" } as React.CSSProperties}>
-                Sign in to access safety features
+                {t("Sign in to access safety features")}
               </p>
             </div>
 
@@ -100,13 +103,13 @@ export default function LoginPage() {
               <RoleTab
                 active={role === "user"}
                 icon={<User className="size-4" />}
-                label="User"
+                label={t("User")}
                 onClick={() => setRole("user")}
               />
               <RoleTab
                 active={role === "government"}
                 icon={<Building2 className="size-4" />}
-                label="Government"
+                label={t("Government")}
                 onClick={() => setRole("government")}
               />
             </div>
@@ -114,28 +117,28 @@ export default function LoginPage() {
             {/* Form */}
             <form onSubmit={handleSubmit}>
               <h1 className="sr-intro sr-display text-[1.5rem] font-semibold tracking-tight text-ink" style={{ "--d": "320ms" } as React.CSSProperties}>
-                {role === "government" ? "Government Portal" : "Welcome back"}
+                {role === "government" ? t("Government Portal") : t("Welcome back")}
               </h1>
               <p className="sr-intro mt-1 mb-5 text-[13px] leading-relaxed text-ink-muted" style={{ "--d": "380ms" } as React.CSSProperties}>
                 {role === "government"
-                  ? "Sign in with your official .gov.in email to see citizen reports and act on them."
-                  : "Sign in to use SOS, trip sharing and saved places."}
+                  ? t("Sign in with your official .gov.in email to see citizen reports and act on them.")
+                  : t("Sign in to use SOS, trip sharing and saved places.")}
               </p>
 
               <div className="flex flex-col gap-4">
-                <Field label="Full name" id="login-name" delay={420}>
+                <Field label={t("Full name")} id="login-name" delay={420}>
                   <input
                     id="login-name"
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder={role === "government" ? "Officer name" : "Your name"}
+                    placeholder={role === "government" ? t("Officer name") : t("Your name")}
                     autoComplete="name"
                     className="sr-login-input"
                   />
                 </Field>
 
-                <Field label="Email" id="login-email" delay={480}>
+                <Field label={t("Email")} id="login-email" delay={480}>
                   <input
                     id="login-email"
                     type="email"
@@ -148,7 +151,7 @@ export default function LoginPage() {
                 </Field>
 
                 {role === "user" && (
-                  <Field label="Password" id="login-password" delay={540}>
+                  <Field label={t("Password")} id="login-password" delay={540}>
                     <div className="relative">
                       <input
                         id="login-password"
@@ -163,7 +166,7 @@ export default function LoginPage() {
                         type="button"
                         onClick={() => setShowPassword((v) => !v)}
                         className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted transition-colors hover:text-ink"
-                        aria-label={showPassword ? "Hide password" : "Show password"}
+                        aria-label={showPassword ? t("Hide password") : t("Show password")}
                       >
                         {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                       </button>
@@ -173,7 +176,7 @@ export default function LoginPage() {
               </div>
 
               {error && (
-                <p className="mt-3 rounded-xl bg-danger-soft px-3 py-2 text-[13px] font-medium text-danger">{error}</p>
+                <p className="mt-3 rounded-xl bg-danger-soft px-3 py-2 text-[13px] font-medium text-danger">{t.known(error)}</p>
               )}
 
               <button
@@ -186,7 +189,7 @@ export default function LoginPage() {
                 ) : (
                   <>
                     <Shield className="size-4" />
-                    Sign in
+                    {t("Sign in")}
                     <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" />
                   </>
                 )}
@@ -196,12 +199,10 @@ export default function LoginPage() {
             <div className="mt-6 border-t border-black/[0.06] pt-5 text-center">
               <button
                 type="button"
-                onClick={() => {
-                  login({ name: "Guest", email: "guest@saferoute.app", role: "user" });
-                }}
+                onClick={() => login(GUEST)}
                 className="inline-flex items-center gap-1.5 text-[14px] font-medium text-ink-soft transition-colors hover:text-brand"
               >
-                Continue without signing in
+                {t("Continue without signing in")}
                 <ArrowRight className="size-3.5" />
               </button>
             </div>

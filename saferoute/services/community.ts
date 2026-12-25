@@ -5,16 +5,17 @@
 
 import { getDeviceId } from "@/lib/deviceId";
 import { AppError } from "@/lib/errors";
+import type { MessageKey } from "@/lib/i18n";
 import type { CommunitySpot, CommunitySpotsResponse, MapBounds, ReportCategory } from "@/types";
 import { API_ENDPOINTS, apiGet, apiPost, isBackendConfigured } from "./api";
 
-export const REPORT_CATEGORIES: Array<{ id: ReportCategory; label: string; emoji: string; hint: string }> = [
+export const REPORT_CATEGORIES = [
   { id: "dark_spot", label: "Poorly lit", emoji: "🌑", hint: "Street lights missing or not working" },
   { id: "harassment", label: "Harassment", emoji: "🚩", hint: "Catcalling, following, unsafe behaviour" },
   { id: "suspicious", label: "Suspicious activity", emoji: "👀", hint: "Something felt wrong here" },
   { id: "deserted", label: "Deserted stretch", emoji: "🚷", hint: "Empty road, nobody around" },
   { id: "poor_road", label: "Bad road / potholes", emoji: "🕳️", hint: "Potholes, broken footpath, flooding" },
-];
+] as const satisfies Array<{ id: ReportCategory; label: MessageKey; emoji: string; hint: MessageKey }>;
 
 export function categoryEmoji(id: string): string {
   return REPORT_CATEGORIES.find((c) => c.id === id)?.emoji ?? "⚠️";

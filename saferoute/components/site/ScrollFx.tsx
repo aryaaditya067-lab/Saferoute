@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useT } from "@/lib/i18n";
 
 export interface ScrollSection {
   id: string;
@@ -13,6 +14,7 @@ export interface ScrollSection {
  * side index you can click to jump.
  */
 export function ScrollFx({ sections }: { sections: ScrollSection[] }) {
+  const t = useT();
   const barRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
 
@@ -132,7 +134,7 @@ export function ScrollFx({ sections }: { sections: ScrollSection[] }) {
       </div>
 
       <nav
-        aria-label="Sections"
+        aria-label={t("Sections")}
         className="fixed top-1/2 right-5 z-30 hidden -translate-y-1/2 flex-col items-end gap-1 rounded-2xl border border-black/[0.05] bg-white/60 p-2 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.25)] backdrop-blur-md lg:flex"
       >
         {sections.map((s, i) => {
