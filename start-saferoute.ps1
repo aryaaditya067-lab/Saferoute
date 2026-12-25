@@ -48,6 +48,25 @@ if (Test-Path $envFile) {
         if ($_ -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$') { Set-Item "env:$($matches[1])" $matches[2].Trim() }
     }
 }
+# Access code for the Government Portal (http://localhost:3000/gov). Like the admin token: from
+# SAFEROUTE_GOV_ACCESS_CODE if set (also in .env), otherwise made once on this PC and kept in
+# .saferoute-gov-code (git ignores that file).
+$govFile = Join-Path $root ".saferoute-gov-code"
+if ($env:SAFEROUTE_GOV_ACCESS_CODE) {
+    $govCode = $env:SAFEROUTE_GOV_ACCESS_CODE
+    Write-Host "Government Portal: access code from SAFEROUTE_GOV_ACCESS_CODE" -ForegroundColor Yellow
+} else {
+    if (-not (Test-Path $govFile)) {
+        # 32 letters and digits that are easy to tell apart (no I, O, 0, 1).
+        $letters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        $bytes = New-Object byte[] 12
+        [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+        $code = ($bytes | ForEach-Object { $letters[$_ % 32] }) -join ""
+        Set-Content -Path $govFile -Value ($code -replace '(.{4})(?=.)', '$1-') -NoNewline -Encoding ascii
+    }
+    $govCode = (Get-Content $govFile -Raw).Trim()
+    Write-Host "Government Portal: access code is in $govFile" -ForegroundColor Yellow
+}
 # The connection string contains a password, so only say which database is used.
 if ($env:MONGODB_URI) {
     Write-Host "Database: MongoDB from MONGODB_URI in saferoute-backend\.env" -ForegroundColor Yellow
@@ -60,6 +79,7 @@ $backendCmd = @"
 `$env:JAVA_HOME = '$jbr'
 `$env:Path = "`$env:JAVA_HOME\bin;`$env:Path"
 `$env:SAFEROUTE_ADMIN_TOKEN = '$adminToken'
+`$env:SAFEROUTE_GOV_ACCESS_CODE = '$($govCode -replace "'", "''")'
 Set-Location '$backend'
 .\gradlew.bat --stop
 .\gradlew.bat bootRun

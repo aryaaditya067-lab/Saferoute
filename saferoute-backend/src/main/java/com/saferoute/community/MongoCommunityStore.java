@@ -3,6 +3,7 @@ package com.saferoute.community;
 import static com.mongodb.client.model.Filters.and;
 import static com.mongodb.client.model.Filters.eq;
 import static com.mongodb.client.model.Filters.gte;
+import static com.mongodb.client.model.Filters.in;
 import static com.mongodb.client.model.Filters.lte;
 import static com.mongodb.client.model.Sorts.descending;
 
@@ -10,6 +11,7 @@ import com.mongodb.client.MongoCollection;
 import com.mongodb.client.MongoDatabase;
 import com.mongodb.client.model.FindOneAndUpdateOptions;
 import com.mongodb.client.model.Indexes;
+import com.mongodb.client.model.ReplaceOptions;
 import com.mongodb.client.model.ReturnDocument;
 import com.mongodb.client.model.Updates;
 import com.saferoute.data.Counters;
@@ -18,10 +20,13 @@ import com.saferoute.geo.LatLng;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.bson.Document;
 import org.bson.conversions.Bson;
@@ -34,6 +39,8 @@ import org.springframework.stereotype.Repository;
  *
  * <pre>
  * community_reports { _id: 7, category, lat, lng, note, reporterKey, ipKey, createdAt }   keys are salted hashes
+ * spot_cases        { _id: 3, category, lat, lng, status, reportIds: [7, 9], updatedAt,
+ *                     history: [{ status, note, officerName, officerEmail, at }] }         what officials did
  * settings          { _id: name, value }                                                  e.g. the salt
  * </pre>
  */
@@ -41,11 +48,13 @@ import org.springframework.stereotype.Repository;
 public class MongoCommunityStore implements CommunityStore {
 
     public static final String REPORTS = "community_reports";
+    public static final String CASES = "spot_cases";
     public static final String SETTINGS = "settings";
 
     private static final Logger log = LoggerFactory.getLogger(MongoCommunityStore.class);
 
     private final MongoCollection<Document> reports;
+    private final MongoCollection<Document> cases;
     private final MongoCollection<Document> settings;
     private final Counters counters;
     /** Secrets never change once stored. */
@@ -53,6 +62,7 @@ public class MongoCommunityStore implements CommunityStore {
 
     public MongoCommunityStore(MongoDatabase db) {
         this.reports = db.getCollection(REPORTS);
+        this.cases = db.getCollection(CASES);
         this.settings = db.getCollection(SETTINGS);
         this.counters = new Counters(db);
         try {
@@ -105,6 +115,53 @@ public class MongoCommunityStore implements CommunityStore {
     @Override
     public List<CommunityReport> findSince(Instant since) {
         return load(gte("createdAt", Date.from(since)), 20000);
+    }
+
+    @Override
+    public List<CommunityReport> findByIds(Collection<Long> ids) {
+        return ids.isEmpty() ? List.of() : load(in("_id", ids), 0);
+    }
+
+    @Override
+    public List<SpotCase> cases() {
+        List<SpotCase> result = new ArrayList<>();
+        for (Document doc : cases.find().sort(descending("_id"))) {
+            Set<Long> reportIds = new HashSet<>();
+            for (Number n : doc.getList("reportIds", Number.class, List.of())) reportIds.add(n.longValue());
+            List<SpotCase.Action> history = new ArrayList<>();
+            for (Document a : doc.getList("history", Document.class, List.of())) {
+                history.add(new SpotCase.Action(SpotCase.Status.valueOf(a.getString("status")), a.getString("note"),
+                        a.getString("officerName"), a.getString("officerEmail"), a.getDate("at").toInstant()));
+            }
+            result.add(new SpotCase(
+                    doc.get("_id", Number.class).longValue(),
+                    ReportCategory.fromId(doc.getString("category")).orElse(ReportCategory.SUSPICIOUS),
+                    new LatLng(doc.get("lat", Number.class).doubleValue(), doc.get("lng", Number.class).doubleValue()),
+                    SpotCase.Status.valueOf(doc.getString("status")),
+                    reportIds,
+                    doc.getDate("updatedAt").toInstant(),
+                    history));
+        }
+        return result;
+    }
+
+    @Override
+    public long saveCase(SpotCase c) {
+        long id = c.id() > 0 ? c.id() : counters.next(CASES);
+        List<Document> history = c.history().stream().map(a -> new Document("status", a.status().name())
+                .append("note", a.note())
+                .append("officerName", a.officerName())
+                .append("officerEmail", a.officerEmail())
+                .append("at", Date.from(a.at()))).toList();
+        cases.replaceOne(eq("_id", id), new Document("_id", id)
+                .append("category", c.category().name())
+                .append("lat", c.location().lat())
+                .append("lng", c.location().lng())
+                .append("status", c.status().name())
+                .append("reportIds", c.reportIds().stream().sorted().toList())
+                .append("updatedAt", Date.from(c.updatedAt()))
+                .append("history", history), new ReplaceOptions().upsert(true));
+        return id;
     }
 
     /** Newest first. {@code limit} 0 = all. */

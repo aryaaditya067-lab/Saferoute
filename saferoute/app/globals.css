@@ -829,3 +829,22 @@ html:has(.sr-about) body {
   border-color: var(--color-brand);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.7), 0 0 0 3px rgb(232 117 36 / 0.18);
 }
+
+/* ---- Government Portal -------------------------------------------------------- */
+
+/* Number of crimes in the news for one neighbourhood. */
+.sr-gov-area {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  border: 2px solid rgb(255 255 255 / 0.9);
+  background: rgb(29 29 31 / 0.72);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sr-gov-area:hover { background: rgb(29 29 31 / 0.9); }

@@ -14,6 +14,7 @@ You need **Java 21**. Android Studio ships one (its `jbr` folder), and Gradle do
 cd saferoute-backend
 $env:MIMO_API_KEY = "<your MiMo key>"                 # never commit this
 $env:SAFEROUTE_ADMIN_TOKEN = "<any long random text>"  # protects the manual ingest endpoint
+$env:SAFEROUTE_GOV_ACCESS_CODE = "<8 or more characters>" # sign-in code for the Government Portal
 $env:SAFEROUTE_CONTACT_EMAIL = "<your email>"          # sent in the User-Agent to public OSM services
 .\gradlew.bat bootRun
 ```
@@ -136,6 +137,21 @@ The map shows these reports as **news reports, not official police records**.
 
 Weights and thresholds are in `application.yml` under `saferoute.safety`, and you can tune them. The API returns the factors and weights it used, and the app shows them under "How is 'Safest' chosen?".
 
+## Government Portal
+
+Officials open `/gov` on the website (or the **Government** tab of the login page). They see:
+
+- **Citizen reports:** every community spot, with its place, what people wrote and how many reported it. An officer marks a spot *in progress* or *resolved* with a note. The note, the officer's name and email, and the time are kept.
+- **Crime news:** the stored crime reports of the last 4 weeks, 3 months, 1 year or 3 years: trend, areas, types, a map and the source articles.
+- **BBMP complaints:** neighbourhoods with the most complaints about street lights, stray dogs and footpaths.
+
+What an officer does changes the public app:
+
+- *In progress* shows on the spot's popup. The spot still affects routes.
+- *Resolved* removes the spot's reports from the map and from routing. A new report at the same place starts a new spot.
+
+**Signing in** takes a `.gov.in` or `.gov` address and the access code in `SAFEROUTE_GOV_ACCESS_CODE` (at least 8 characters; without it the portal is off). `START SAFEROUTE.bat` makes a code once and keeps it in `.saferoute-gov-code`. Everybody with the code can sign in, and the name and email are what they typed, not verified. Sessions last 8 hours. Changing the code ends all of them.
+
 ## API
 
 | Method | Path | Returns |
@@ -146,6 +162,11 @@ Weights and thresholds are in `application.yml` under `saferoute.safety`, and yo
 | GET | `/api/v1/geocode/reverse?lat=&lng=` | `{ "place": Location \| null }` |
 | GET | `/api/v1/community-reports?south=&west=&north=&east=` | Community spots (nearby reports of the same kind grouped; `confirmed` once 3 people reported) |
 | POST | `/api/v1/community-reports` | Adds a report: `{ category, lat, lng, note?, deviceId }`. Limits: 5 per device and 20 per IP per day, one per spot per day. Device ids and IPs are stored only as salted hashes |
+| POST | `/api/v1/gov/login` | `{ name, email, accessCode }` -> `{ token, expiresAt, officer }`. The other `/gov` calls need `Authorization: Bearer <token>` |
+| GET | `/api/v1/gov/dashboard?period=4w\|13w\|12m\|36m` | Crime news: totals, trend, areas, types and the reports |
+| GET | `/api/v1/gov/reports` | Community spots with their status and history, resolved ones included |
+| POST | `/api/v1/gov/reports/{id}/status` | `{ status: "in_progress" \| "resolved", note? }`; resolving needs a note |
+| GET | `/api/v1/gov/complaints` | Neighbourhoods with the most BBMP complaints |
 | GET | `/api/v1/status` | Pipeline health |
 | POST | `/api/v1/admin/ingest` | Runs one ingest. Needs the `X-Admin-Token` header |
 
@@ -158,6 +179,7 @@ The frontend's `types/index.ts` mirrors these shapes.
 | `MIMO_API_KEY` | none (no ingest without it) |
 | `MIMO_MODEL` | `mimo-v2.6-flash` |
 | `SAFEROUTE_ADMIN_TOKEN` | none (manual ingest disabled) |
+| `SAFEROUTE_GOV_ACCESS_CODE` | none (Government Portal off) |
 | `SAFEROUTE_INGEST_INTERVAL` | `PT3H` |
 | `SAFEROUTE_ALLOWED_ORIGINS` | `http://localhost:3000` |
 | `SAFEROUTE_ROUTER_URL` / `SAFEROUTE_GEOCODER_URL` / `SAFEROUTE_OVERPASS_URL` | the public FOSSGIS OSRM / Photon / Overpass servers |

@@ -3,19 +3,26 @@
 import { ArrowRight, Building2, Eye, EyeOff, Shield, User } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import { CityBackdrop } from "@/components/site/CityBackdrop";
 import { LogoMark } from "@/components/ui/Logo";
-import { useAuth, type UserRole } from "@/lib/auth";
+import { homeFor, useAuth, type UserRole } from "@/lib/auth";
+import { describeGovError, govLogin } from "@/services/gov";
+
+const noSubscription = () => () => {};
+const roleInUrl = (): UserRole => (new URLSearchParams(window.location.search).get("role") === "government" ? "government" : "user");
 
 export default function LoginPage() {
   const { user, ready, login } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
-    if (ready && user) router.replace(`/app${window.location.search}`);
+    if (ready && user) router.replace(homeFor(user.role, window.location.search));
   }, [ready, user, router]);
-  const [role, setRole] = useState<UserRole>("user");
+  // /login?role=government opens the Government tab; the tabs override it.
+  const linkedRole = useSyncExternalStore<UserRole>(noSubscription, roleInUrl, () => "user");
+  const [chosenRole, setChosenRole] = useState<UserRole | null>(null);
+  const role = chosenRole ?? linkedRole;
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -23,23 +30,35 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  function handleSubmit(e: FormEvent) {
+  function setRole(next: UserRole) {
+    setChosenRole(next);
+    setPassword("");
+    setError(null);
+  }
+
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
 
     if (!name.trim()) { setError("Name is required."); return; }
     if (!email.trim() || !email.includes("@")) { setError("Enter a valid email."); return; }
-    if (password.length < 6) { setError("Password must be at least 6 characters."); return; }
-    if (role === "government" && !email.endsWith(".gov.in") && !email.endsWith(".gov")) {
-      setError("Government accounts require a .gov.in or .gov email.");
+
+    if (role === "government") {
+      if (!password.trim()) { setError("Enter your department's access code."); return; }
+      setLoading(true);
+      try {
+        const { officer, token, expiresAt } = await govLogin({ name, email, accessCode: password });
+        login({ ...officer, role, session: { token, expiresAt } });
+      } catch (cause) {
+        setError(describeGovError(cause));
+        setLoading(false);
+      }
       return;
     }
 
+    if (password.length < 6) { setError("Password must be at least 6 characters."); return; }
     setLoading(true);
-    setTimeout(() => {
-      login({ name: name.trim(), email: email.trim(), role });
-      router.push(`/app${window.location.search}`);
-    }, 600);
+    setTimeout(() => login({ name: name.trim(), email: email.trim(), role }), 600);
   }
 
   return (
@@ -100,7 +119,7 @@ export default function LoginPage() {
               </h1>
               <p className="sr-intro mt-1 mb-5 text-[13px] leading-relaxed text-ink-muted" style={{ "--d": "380ms" } as React.CSSProperties}>
                 {role === "government"
-                  ? "Sign in with your official .gov.in email to access incident management."
+                  ? "Sign in with your official .gov.in email to see citizen reports and act on them."
                   : "Sign in to use SOS, trip sharing and saved places."}
               </p>
 
@@ -129,22 +148,22 @@ export default function LoginPage() {
                   />
                 </Field>
 
-                <Field label="Password" id="login-password" delay={540}>
+                <Field label={role === "government" ? "Access code" : "Password"} id="login-password" delay={540}>
                   <div className="relative">
                     <input
                       id="login-password"
                       type={showPassword ? "text" : "password"}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••••"
-                      autoComplete="current-password"
+                      placeholder={role === "government" ? "Your department's code" : "••••••••"}
+                      autoComplete={role === "government" ? "off" : "current-password"}
                       className="sr-login-input pr-10"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword((v) => !v)}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted transition-colors hover:text-ink"
-                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      aria-label={`${showPassword ? "Hide" : "Show"} ${role === "government" ? "access code" : "password"}`}
                     >
                       {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                     </button>
@@ -174,7 +193,7 @@ export default function LoginPage() {
 
               {role === "government" && (
                 <p className="mt-4 text-center text-[12px] text-ink-muted">
-                  Government access is verified. Contact your department admin for credentials.
+                  The access code comes from whoever runs this SafeRoute server.
                 </p>
               )}
             </form>
@@ -184,7 +203,6 @@ export default function LoginPage() {
                 type="button"
                 onClick={() => {
                   login({ name: "Guest", email: "guest@saferoute.app", role: "user" });
-                  router.push(`/app${window.location.search}`);
                 }}
                 className="inline-flex items-center gap-1.5 text-[14px] font-medium text-ink-soft transition-colors hover:text-brand"
               >

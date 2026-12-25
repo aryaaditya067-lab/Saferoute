@@ -22,6 +22,11 @@
  *        -> CommunitySpotsResponse
  *   POST /api/v1/community-reports
  *        body: { category, lat, lng, note?, deviceId } -> CommunitySpot
+ *   POST /api/v1/gov/login
+ *        body: { name, email, accessCode } -> GovSession
+ *   GET  /api/v1/gov/dashboard?period= | /api/v1/gov/reports | /api/v1/gov/complaints
+ *   POST /api/v1/gov/reports/<id>/status   body: { status, note? } -> GovReport
+ *        (all but the login need Authorization: Bearer <session token>)
  *
  * The backend lives in ../saferoute-backend (Java Spring Boot).
  */
@@ -36,6 +41,7 @@ export const API_ENDPOINTS = {
   routes: "/api/v1/routes",
   incidents: "/api/v1/incidents",
   communityReports: "/api/v1/community-reports",
+  gov: "/api/v1/gov",
 } as const;
 
 export function isBackendConfigured(): boolean {
@@ -43,6 +49,7 @@ export function isBackendConfigured(): boolean {
 }
 
 type Query = Record<string, string | number | boolean | undefined>;
+type RequestOptions = Pick<FetchJsonOptions, "signal" | "timeoutMs" | "headers">;
 
 function buildUrl(path: string, query?: Query): string {
   const url = new URL(`${config.apiBaseUrl}${path}`);
@@ -57,7 +64,7 @@ function buildUrl(path: string, query?: Query): string {
 export async function apiGet<T>(
   path: string,
   query?: Query,
-  options: Pick<FetchJsonOptions, "signal" | "timeoutMs"> = {},
+  options: RequestOptions = {},
 ): Promise<T> {
   if (!isBackendConfigured()) {
     throw new AppError("BACKEND_NOT_CONFIGURED", "NEXT_PUBLIC_API_BASE_URL is not set.");
@@ -68,7 +75,7 @@ export async function apiGet<T>(
 export async function apiPost<T>(
   path: string,
   body: unknown,
-  options: Pick<FetchJsonOptions, "signal" | "timeoutMs"> = {},
+  options: RequestOptions = {},
 ): Promise<T> {
   if (!isBackendConfigured()) {
     throw new AppError("BACKEND_NOT_CONFIGURED", "NEXT_PUBLIC_API_BASE_URL is not set.");

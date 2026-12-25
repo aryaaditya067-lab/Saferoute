@@ -12,6 +12,7 @@ import com.mongodb.client.MongoDatabase;
 import com.saferoute.common.ApiException;
 import com.saferoute.community.MongoCommunityStore;
 import com.saferoute.community.ReportCategory;
+import com.saferoute.community.SpotCase;
 import com.saferoute.incident.CrimeType;
 import com.saferoute.incident.MongoIncidentStore;
 import java.time.Clock;
@@ -19,7 +20,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 import org.bson.Document;
@@ -43,7 +46,9 @@ public class DataBackup {
     /** Times are ISO-8601 instants ("2026-03-01T10:15:30Z"); dates are "yyyy-MM-dd". */
     public record Backup(String format, Integer version, String exportedAt, List<IncidentRow> incidents,
                          List<ProcessedUrlRow> processedUrls, List<RunRow> ingestRuns,
-                         List<ReportRow> communityReports, List<SettingRow> settings) {}
+                         List<ReportRow> communityReports, List<SettingRow> settings,
+                         /** What officials did about reports; missing in backups made before the Government Portal. */
+                         List<CaseRow> spotCases) {}
 
     public record IncidentRow(Long id, String crimeType, String category, String headline, String locality,
                               String localityKey, String locationLabel, Double lat, Double lng, Integer radiusM,
@@ -61,11 +66,16 @@ public class DataBackup {
 
     public record SettingRow(String name, String value) {}
 
+    public record CaseRow(Long id, String category, Double lat, Double lng, String status, List<Long> reportIds,
+                          String updatedAt, List<ActionRow> history) {}
+
+    public record ActionRow(String status, String note, String officerName, String officerEmail, String at) {}
+
     /** Per collection: rows added, rows the database already had (kept as they were), rows that were not valid. */
     public record Count(int added, int alreadyThere, int invalid) {}
 
     public record RestoreResult(Count incidents, Count processedUrls, Count ingestRuns, Count communityReports,
-                                Count settings) {}
+                                Count settings, Count spotCases) {}
 
     private final MongoDatabase db;
     private final Counters counters;
@@ -112,7 +122,18 @@ public class DataBackup {
         for (Document d : collection(MongoCommunityStore.SETTINGS).find().sort(ascending("_id"))) {
             settings.add(new SettingRow(d.getString("_id"), d.getString("value")));
         }
-        return new Backup(FORMAT, VERSION, clock.instant().toString(), incidents, processed, runs, reports, settings);
+        List<CaseRow> cases = new ArrayList<>();
+        for (Document d : collection(MongoCommunityStore.CASES).find().sort(ascending("_id"))) {
+            List<ActionRow> history = new ArrayList<>();
+            for (Document a : d.getList("history", Document.class, List.of())) {
+                history.add(new ActionRow(a.getString("status"), a.getString("note"), a.getString("officerName"),
+                        a.getString("officerEmail"), iso(a.getDate("at"))));
+            }
+            cases.add(new CaseRow(id(d), d.getString("category"), number(d, "lat").doubleValue(), number(d, "lng").doubleValue(),
+                    d.getString("status"), d.getList("reportIds", Number.class, List.of()).stream().map(Number::longValue).toList(),
+                    iso(d.getDate("updatedAt")), history));
+        }
+        return new Backup(FORMAT, VERSION, clock.instant().toString(), incidents, processed, runs, reports, settings, cases);
     }
 
     // ---------------------------------------------------------------- restore
@@ -128,13 +149,17 @@ public class DataBackup {
         Count processed = restoreKeyed(collection(MongoIncidentStore.PROCESSED_URLS), listOf(backup.processedUrls()),
                 DataBackup::processedDocument);
         Count incidents = restoreNumbered(MongoIncidentStore.INCIDENTS, listOf(backup.incidents()),
-                DataBackup::incidentDocument, DataBackup::sameIncident);
+                DataBackup::incidentDocument, DataBackup::sameIncident, new HashMap<>());
         Count runs = restoreNumbered(MongoIncidentStore.INGEST_RUNS, listOf(backup.ingestRuns()),
-                DataBackup::runDocument, d -> eq("startedAt", d.get("startedAt")));
+                DataBackup::runDocument, d -> eq("startedAt", d.get("startedAt")), new HashMap<>());
+        Map<Long, Long> reportIds = new HashMap<>();
         Count reports = restoreNumbered(MongoCommunityStore.REPORTS, listOf(backup.communityReports()),
                 DataBackup::reportDocument, d -> and(eq("reporterKey", d.get("reporterKey")), eq("createdAt", d.get("createdAt")),
-                        eq("category", d.get("category")), eq("lat", d.get("lat")), eq("lng", d.get("lng"))));
-        return new RestoreResult(incidents, processed, runs, reports, settings);
+                        eq("category", d.get("category")), eq("lat", d.get("lat")), eq("lng", d.get("lng"))), reportIds);
+        // Cases refer to reports by id, and those may have been renumbered above.
+        Count cases = restoreNumbered(MongoCommunityStore.CASES, listOf(backup.spotCases()), r -> caseDocument(r, reportIds),
+                d -> and(eq("category", d.get("category")), in("reportIds", d.getList("reportIds", Long.class))), new HashMap<>());
+        return new RestoreResult(incidents, processed, runs, reports, settings, cases);
     }
 
     /**
@@ -171,9 +196,12 @@ public class DataBackup {
 
     private static final int RESTORE_BATCH = 500;
 
-    /** Documents with numeric ids: skipped when {@code sameAs} finds them, renumbered when their id is taken. */
+    /**
+     * Documents with numeric ids: skipped when {@code sameAs} finds them, renumbered when their id is
+     * taken. {@code newIds} receives each document's id in this database by its id in the backup.
+     */
     private <R> Count restoreNumbered(String name, List<R> rows, Function<R, Document> toDocument,
-                                      Function<Document, Bson> sameAs) {
+                                      Function<Document, Bson> sameAs, Map<Long, Long> newIds) {
         MongoCollection<Document> target = collection(name);
         List<Document> docs = new ArrayList<>();
         int invalid = 0;
@@ -190,15 +218,18 @@ public class DataBackup {
 
         int added = 0, there = 0;
         for (Document doc : docs) {
-            if (target.find(sameAs.apply(doc)).projection(include("_id")).first() != null) {
+            long id = id(doc);
+            Document same = target.find(sameAs.apply(doc)).projection(include("_id")).first();
+            if (same != null) {
+                newIds.put(id, id(same));
                 there++;
                 continue;
             }
-            long id = id(doc);
             if (id <= 0 || target.find(eq("_id", id)).projection(include("_id")).first() != null) {
                 doc.put("_id", counters.next(name));
             }
             target.insertOne(doc);
+            newIds.put(id, id(doc));
             added++;
         }
         return new Count(added, there, invalid);
@@ -283,6 +314,27 @@ public class DataBackup {
                 .append("reporterKey", required(r.reporterKey()))
                 .append("ipKey", required(r.ipKey()))
                 .append("createdAt", date(required(r.createdAt())));
+    }
+
+    private static Document caseDocument(CaseRow r, Map<Long, Long> reportIds) {
+        List<Document> history = new ArrayList<>();
+        for (ActionRow a : listOf(r.history())) {
+            history.add(new Document("status", SpotCase.Status.valueOf(required(a.status())).name())
+                    .append("note", truncate(a.note(), 1000))
+                    .append("officerName", truncate(a.officerName(), 200))
+                    .append("officerEmail", truncate(a.officerEmail(), 200))
+                    .append("at", date(required(a.at()))));
+        }
+        List<Long> reports = listOf(r.reportIds()).stream().map(reportIds::get).filter(Objects::nonNull).sorted().toList();
+        if (reports.isEmpty()) throw new IllegalArgumentException("A case without reports");
+        return new Document("_id", r.id() == null ? 0L : r.id())
+                .append("category", ReportCategory.fromId(r.category()).orElseThrow().name())
+                .append("lat", required(r.lat()))
+                .append("lng", required(r.lng()))
+                .append("status", SpotCase.Status.valueOf(required(r.status())).name())
+                .append("reportIds", reports)
+                .append("updatedAt", date(required(r.updatedAt())))
+                .append("history", history);
     }
 
     // ---------------------------------------------------------------- helpers

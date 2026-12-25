@@ -13,6 +13,7 @@ import com.saferoute.common.ApiException;
 import com.saferoute.community.CommunityReport;
 import com.saferoute.community.MongoCommunityStore;
 import com.saferoute.community.ReportCategory;
+import com.saferoute.community.SpotCase;
 import com.saferoute.geo.BBox;
 import com.saferoute.geo.LatLng;
 import com.saferoute.incident.CrimeType;
@@ -29,6 +30,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -176,6 +178,54 @@ class MongoStoresTest {
         assertNotEquals(salt, store.secret("other"));
     }
 
+    private static SpotCase spotCase(long id, SpotCase.Status status, Set<Long> reportIds) {
+        return new SpotCase(id, ReportCategory.DARK_SPOT, new LatLng(12.97, 77.59), status, reportIds, T0,
+                List.of(new SpotCase.Action(status, "Lamp replaced", "Asha", "asha@ksp.gov.in", T0)));
+    }
+
+    @Test
+    void spotCasesAreStoredAndReplaced() {
+        MongoDatabase db = freshDatabase();
+        var store = new MongoCommunityStore(db);
+        long id = store.saveCase(spotCase(0, SpotCase.Status.IN_PROGRESS, Set.of(4L, 9L)));
+        assertEquals(1, id);
+        assertEquals(List.of(spotCase(1, SpotCase.Status.IN_PROGRESS, Set.of(4L, 9L))), store.cases());
+        assertEquals(id, store.saveCase(spotCase(id, SpotCase.Status.RESOLVED, Set.of(4L))));
+        assertEquals(List.of(spotCase(1, SpotCase.Status.RESOLVED, Set.of(4L))), new MongoCommunityStore(db).cases());
+        assertEquals(2, store.saveCase(spotCase(0, SpotCase.Status.IN_PROGRESS, Set.of(5L))));
+
+        long report = store.insert(new CommunityReport(0, ReportCategory.DARK_SPOT, new LatLng(12.97, 77.59), null, "a", "ip", T0));
+        assertEquals(List.of(report), store.findByIds(List.of(report, 77L)).stream().map(CommunityReport::id).toList());
+        assertEquals(List.of(), store.findByIds(List.of()));
+    }
+
+    @Test
+    void restoredCasesFollowTheirRenumberedReports() {
+        MongoDatabase from = freshDatabase();
+        fill(from); // community reports 1 and 2
+        new MongoCommunityStore(from).saveCase(spotCase(0, SpotCase.Status.RESOLVED, Set.of(1L)));
+        DataBackup.Backup backup = new DataBackup(from, CLOCK).export();
+        assertEquals(1, backup.spotCases().size());
+
+        // The target already has another report 1 and a case about it.
+        MongoDatabase to = freshDatabase();
+        var target = new MongoCommunityStore(to);
+        target.insert(new CommunityReport(0, ReportCategory.DARK_SPOT, new LatLng(13.05, 77.50), null, "own", "ip", T0));
+        target.saveCase(spotCase(0, SpotCase.Status.IN_PROGRESS, Set.of(1L)));
+
+        var restorer = new DataBackup(to, CLOCK);
+        assertEquals(new DataBackup.Count(1, 0, 0), restorer.restore(backup).spotCases());
+        long moved = target.findSince(T0.minusSeconds(1)).stream().filter(r -> r.reporterKey().equals("k1")).findFirst().orElseThrow().id();
+        assertNotEquals(1, moved);
+        assertEquals(List.of(spotCase(2, SpotCase.Status.RESOLVED, Set.of(moved)), spotCase(1, SpotCase.Status.IN_PROGRESS, Set.of(1L))),
+                target.cases());
+        assertEquals(new DataBackup.Count(0, 1, 0), restorer.restore(backup).spotCases(), "repeating adds nothing");
+
+        MongoDatabase empty = freshDatabase();
+        new DataBackup(empty, CLOCK).restore(backup);
+        assertEquals(backup, new DataBackup(empty, CLOCK).export());
+    }
+
     @Test
     void backupRestoresIntoAnEmptyDatabase() {
         MongoDatabase from = freshDatabase();
@@ -244,12 +294,12 @@ class MongoStoresTest {
     void restoreRejectsOtherFilesAndCountsBadRows() {
         var restorer = new DataBackup(freshDatabase(), CLOCK);
         assertThrows(ApiException.class, () -> restorer.restore(new DataBackup.Backup("something-else", 1, null,
-                List.of(), List.of(), List.of(), List.of(), List.of())));
+                List.of(), List.of(), List.of(), List.of(), List.of(), List.of())));
         var bad = new DataBackup.IncidentRow(5L, "NOT_A_CRIME", null, "h", "l", "k", null, 12.9, 77.6, 500,
                 "2026-01-01", "q", "2026-01-01T00:00:00Z", List.of());
         var noDate = new DataBackup.ProcessedUrlRow("https://x.test", "accepted", null);
         var result = restorer.restore(new DataBackup.Backup(DataBackup.FORMAT, 1, null,
-                List.of(bad), List.of(noDate), null, null, null));
+                List.of(bad), List.of(noDate), null, null, null, null));
         assertEquals(new DataBackup.Count(0, 0, 1), result.incidents());
         assertEquals(new DataBackup.Count(0, 0, 1), result.processedUrls());
         assertEquals(new DataBackup.Count(0, 0, 0), result.ingestRuns());

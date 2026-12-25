@@ -237,6 +237,8 @@ export interface CommunitySpot {
   confirmed: boolean;
   latestAt: string;
   notes: string[];
+  /** "in_progress" while officials work on it (missing from older backends). */
+  status?: "new" | "in_progress";
 }
 
 export interface CommunitySpotsResponse {
@@ -244,6 +246,86 @@ export interface CommunitySpotsResponse {
   confirmThreshold: number;
   expiryDays: number;
   note: string;
+}
+
+// ---- Government Portal ---------------------------------------------------------
+
+export interface GovSession {
+  token: string;
+  expiresAt: string;
+  officer: { name: string; email: string };
+}
+
+export type GovPeriod = "4w" | "13w" | "12m" | "36m";
+export type GovReportStatus = "new" | "in_progress" | "resolved";
+
+export interface GovTrendBucket {
+  /** First and last day, YYYY-MM-DD. */
+  from: string;
+  to: string;
+  violent: number;
+  property: number;
+}
+
+export interface GovArea {
+  name: string;
+  lat: number;
+  lng: number;
+  violent: number;
+  property: number;
+  topType: string;
+}
+
+export interface GovDashboard {
+  city: string;
+  period: GovPeriod;
+  from: string;
+  to: string;
+  weekly: boolean;
+  total: number;
+  violent: number;
+  property: number;
+  areaCount: number;
+  byType: Array<{ type: string; label: string; category: "violent" | "property"; count: number }>;
+  trend: GovTrendBucket[];
+  areas: GovArea[];
+  /** Newest first; at most 1,500. */
+  incidents: Incident[];
+  lastUpdatedAt: string | null;
+  historyLoading: boolean;
+  sourceNote: string;
+}
+
+/** Citizens' reports of one thing at one place, with what officials did about it. */
+export interface GovReport {
+  id: number;
+  category: ReportCategory;
+  categoryLabel: string;
+  lat: number;
+  lng: number;
+  area: string | null;
+  reportCount: number;
+  reporters: number;
+  confirmed: boolean;
+  firstAt: string;
+  latestAt: string;
+  notes: string[];
+  status: GovReportStatus;
+  /** Newest first. */
+  history: Array<{ status: GovReportStatus; note: string | null; officerName: string; officerEmail: string; at: string }>;
+}
+
+export interface GovComplaints {
+  from: string;
+  to: string;
+  source: string;
+  kinds: Array<{
+    id: string;
+    label: string;
+    /** Complaints per km² per year, like the areas' values. */
+    cityMedian: number;
+    areas: Array<{ name: string; lat: number; lng: number; perKm2: number }>;
+  }>;
 }
 
 export interface MapBounds {

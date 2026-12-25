@@ -8,6 +8,17 @@ export interface AuthUser {
   name: string;
   email: string;
   role: UserRole;
+  /** Government officers only: the backend session behind the portal. */
+  session?: { token: string; expiresAt: string };
+}
+
+/** Where to go after signing in: officers to their portal, unless they opened a shared trip. */
+export function homeFor(role: UserRole, search: string): string {
+  const params = new URLSearchParams(search);
+  params.delete("role");
+  const query = params.toString();
+  if (role === "government" && !query) return "/gov";
+  return query ? `/app?${query}` : "/app";
 }
 
 export interface AuthContextValue {
@@ -34,7 +45,10 @@ export function loadUser(): AuthUser | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
-    return JSON.parse(raw) as AuthUser;
+    const user = JSON.parse(raw) as AuthUser;
+    // An officer without a running session has to sign in again.
+    if (user.role === "government" && !(Date.parse(user.session?.expiresAt ?? "") > Date.now())) return null;
+    return user;
   } catch {
     return null;
   }

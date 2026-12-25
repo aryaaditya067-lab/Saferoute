@@ -5,6 +5,7 @@ public class ApiException extends RuntimeException {
 
     public enum Code {
         INVALID_REQUEST(400),
+        NOT_FOUND(404),
         NO_ROUTE(422),
         UPSTREAM_UNAVAILABLE(502),
         UPSTREAM_TIMEOUT(504),

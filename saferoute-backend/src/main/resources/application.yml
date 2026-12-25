@@ -131,3 +131,9 @@ saferoute:
   admin:
     # Required in the X-Admin-Token header to trigger an ingest manually.
     token: ${SAFEROUTE_ADMIN_TOKEN:}
+
+  # Government Portal (/gov on the website). Officials sign in with their .gov.in address and this
+  # code; without it the portal is off. Changing the code signs everybody out.
+  gov:
+    access-code: ${SAFEROUTE_GOV_ACCESS_CODE:}
+    session-length: PT8H

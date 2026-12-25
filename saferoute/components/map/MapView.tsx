@@ -168,6 +168,12 @@ function communityPopup(spot: CommunitySpot, threshold: string, onConfirm?: (spo
   }
   const note = document.createElement("div");
   note.className = "sr-incident-note";
+  if (spot.status === "in_progress") {
+    const working = document.createElement("div");
+    working.className = "sr-incident-headline";
+    working.textContent = "🛠️ Officials are working on this";
+    root.append(working);
+  }
   note.textContent = spot.confirmed
     ? "Community report · confirmed by several people · not verified"
     : `Community report · affects routes after ${threshold} people report it`;

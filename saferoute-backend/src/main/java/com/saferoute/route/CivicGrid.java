@@ -1,6 +1,7 @@
 package com.saferoute.route;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.saferoute.geo.Geo;
 import com.saferoute.geo.LatLng;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -68,6 +69,40 @@ public final class CivicGrid {
 
     public int size() {
         return cells.size();
+    }
+
+    /** Complaints per km² per year. */
+    public record Density(double darkStreets, double strayDogs, double footpaths) {}
+
+    /** The middle value over all cells of the city. */
+    public Density cityMedian() {
+        return new Density(median[0], median[1], median[2]);
+    }
+
+    /** Average over the cells whose centre is within the radius, or null where there are none. */
+    public Density around(LatLng center, double radiusMeters) {
+        double dLat = radiusMeters / 111_320d, dLng = dLat / Math.cos(Math.toRadians(center.lat()));
+        double[] sum = new double[3];
+        int n = 0;
+        for (long row = (long) Math.floor((center.lat() - dLat) * cellsPerDegree); row <= Math.floor((center.lat() + dLat) * cellsPerDegree); row++) {
+            for (long col = (long) Math.floor((center.lng() - dLng) * cellsPerDegree); col <= Math.floor((center.lng() + dLng) * cellsPerDegree); col++) {
+                double[] v = cells.get(key(row, col));
+                if (v == null) continue;
+                LatLng cell = new LatLng((row + 0.5) / cellsPerDegree, (col + 0.5) / cellsPerDegree);
+                if (Geo.distanceMeters(center, cell) > radiusMeters) continue;
+                for (int k = 0; k < 3; k++) sum[k] += v[k];
+                n++;
+            }
+        }
+        return n == 0 ? null : new Density(round(sum[0] / n, 1), round(sum[1] / n, 1), round(sum[2] / n, 1));
+    }
+
+    public String from() {
+        return from;
+    }
+
+    public String to() {
+        return to;
     }
 
     public String source() {

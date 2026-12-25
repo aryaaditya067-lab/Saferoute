@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import type { Metadata, Viewport } from "next";
 import type { CSSProperties, ReactNode } from "react";
+import Link from "next/link";
 import { CityBackdrop } from "@/components/site/CityBackdrop";
 import { SignedInAs, StartButton } from "@/components/site/StartButton";
 import { ScrollFx, type ScrollSection } from "@/components/site/ScrollFx";
@@ -310,6 +311,9 @@ export default function HomePage() {
               <span className="flex items-center gap-2">
                 <LogoMark size={18} /> SafeRoute · © {new Date().getFullYear()}
               </span>
+              <Link href="/gov" className="font-medium text-ink-soft transition-colors hover:text-brand">
+                Government Portal
+              </Link>
               <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="transition-colors hover:text-ink">
                 Map data © OpenStreetMap contributors
               </a>

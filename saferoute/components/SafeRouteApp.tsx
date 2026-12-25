@@ -1,6 +1,6 @@
 "use client";
 
-import { Info, LogOut, MapPinned, MessageSquarePlus, Moon, Sun, User, WifiOff, X } from "lucide-react";
+import { Building2, Info, LogOut, MapPinned, MessageSquarePlus, Moon, Sun, User, WifiOff, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -494,12 +494,21 @@ export function SafeRouteApp() {
 
           {user ? (
             <div className="sr-glass flex items-center gap-1.5 rounded-full py-1.5 pr-2 pl-2 shadow-control">
-              <div className="flex size-6 items-center justify-center rounded-full bg-brand text-[11px] font-bold text-white">
+              {/* On phones an officer's portal button takes the initial's place: the pill must not reach the Layers button. */}
+              <div className={`flex size-6 items-center justify-center rounded-full bg-brand text-[11px] font-bold text-white ${user.role === "government" ? "max-md:hidden" : ""}`}>
                 {user.name.charAt(0).toUpperCase()}
               </div>
               <span className="hidden text-[13px] font-medium text-ink md:inline">{user.name}</span>
               {user.role === "government" && (
-                <span className="hidden rounded-full bg-locate/10 px-1.5 py-0.5 text-[10px] font-semibold text-locate md:inline">GOV</span>
+                <Link
+                  href="/gov"
+                  title="Government Portal"
+                  aria-label="Government Portal"
+                  className="inline-flex h-6 items-center gap-1 rounded-full bg-locate/10 px-1.5 text-[11px] font-semibold text-locate hover:bg-locate/20 md:px-2"
+                >
+                  <Building2 className="size-3.5" aria-hidden="true" />
+                  <span className="hidden md:inline">Portal</span>
+                </Link>
               )}
               <button type="button" onClick={logout} className="inline-flex size-6 items-center justify-center rounded-lg text-ink-muted hover:bg-cream-deep hover:text-ink" aria-label="Sign out">
                 <LogOut className="size-3.5" />
